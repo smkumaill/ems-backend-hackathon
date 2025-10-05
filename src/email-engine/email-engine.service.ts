@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailGenerationService, EmailGenerationContext } from './email-generation.service';
 import { GenerateEmailDto } from './dto/generate-email.dto';
@@ -7,13 +7,15 @@ import { GenerateTemplateDto } from './dto/generate-template.dto';
 
 @Injectable()
 export class EmailEngineService {
+  private readonly logger = new Logger(EmailEngineService.name);
+
   constructor(
     private prisma: PrismaService,
     private emailGenerationService: EmailGenerationService,
   ) {}
 
   async generateEmail(generateEmailDto: GenerateEmailDto) {
-    const { workflowId, recipientType, recipientId, stage, context, parentEmailId } = generateEmailDto;
+    const { workflowId, recipientType, recipientId, stage, context, parentEmailId, eventId, taskId } = generateEmailDto;
 
     // Get workflow details
     const workflow = await this.prisma.emailWorkflow.findUnique({
@@ -49,23 +51,44 @@ export class EmailEngineService {
     }
 
     // Get event and task context if available
+    // Priority: DTO eventId/taskId > workflow eventId/taskId
     let event: any;
     let task: any;
 
-    if (workflow.eventId) {
+    const targetEventId = eventId || workflow.eventId;
+    const targetTaskId = taskId || workflow.taskId;
+
+    if (targetEventId) {
       event = await this.prisma.event.findUnique({
-        where: { id: workflow.eventId },
+        where: { id: targetEventId },
+        include: {
+          tasks: {
+            include: {
+              taskVendors: {
+                include: {
+                  vendor: true,
+                },
+              },
+            },
+          },
+        },
       });
     }
 
-    if (workflow.taskId) {
+    if (targetTaskId) {
       task = await this.prisma.task.findUnique({
-        where: { id: workflow.taskId },
+        where: { id: targetTaskId },
         include: {
           event: true,
+          taskVendors: {
+            include: {
+              vendor: true,
+            },
+          },
         },
       });
-      if (task?.event) {
+      // If task has an event, use it (unless event was explicitly provided)
+      if (task?.event && !eventId) {
         event = task.event;
       }
     }
@@ -110,6 +133,8 @@ export class EmailEngineService {
     const email = await this.prisma.email.create({
       data: {
         workflowId: workflowId,
+        eventId: event?.id,        // Direct association with event
+        taskId: task?.id,          // Direct association with task
         recipientType: recipientType,
         recipientId: recipientId,
         recipientEmail: recipient.email,
@@ -122,11 +147,15 @@ export class EmailEngineService {
           tone: generatedEmail.tone,
           suggestions: generatedEmail.suggestions,
           generationContext: context,
+          resolvedEventId: event?.id,
+          resolvedTaskId: task?.id,
         },
         parentEmailId: parentEmailId,
       },
       include: {
         workflow: true,
+        event: true,              // Include event data
+        task: true,               // Include task data
         parentEmail: true,
       },
     });
@@ -140,6 +169,8 @@ export class EmailEngineService {
       where,
       include: {
         workflow: true,
+        event: true,
+        task: true,
         parentEmail: true,
         replies: true,
       },
@@ -152,6 +183,8 @@ export class EmailEngineService {
       where: { id },
       include: {
         workflow: true,
+        event: true,
+        task: true,
         parentEmail: true,
         replies: {
           include: {
@@ -273,6 +306,11 @@ export class EmailEngineService {
   }
 
   async generateEmailTemplate(generateTemplateDto: GenerateTemplateDto) {
+    this.logger.log(`=== Template Generation Request ===`);
+    this.logger.log(`Template Type: ${generateTemplateDto.templateType}`);
+    this.logger.log(`Event ID: ${generateTemplateDto.eventId || 'Not provided'}`);
+    this.logger.log(`Task ID: ${generateTemplateDto.taskId || 'Not provided'}`);
+    
     const { templateType, eventId, taskId, additionalContext } = generateTemplateDto;
 
     // Build context for template generation
@@ -282,11 +320,13 @@ export class EmailEngineService {
 
     // Get event context if provided
     if (eventId) {
+      this.logger.verbose(`Fetching event with ID: ${eventId}`);
       const event = await this.prisma.event.findUnique({
         where: { id: eventId },
       });
       
       if (event) {
+        this.logger.debug('Event data retrieved:', JSON.stringify(event, null, 2));
         context = {
           ...context,
           eventName: event.name,
@@ -298,11 +338,16 @@ export class EmailEngineService {
           attendeeCount: event.attendeeCount || undefined,
           details: event.details || undefined,
         };
+      } else {
+        this.logger.warn(`Event with ID ${eventId} not found in database`);
       }
+    } else {
+      this.logger.warn('No eventId provided - template will be generic');
     }
 
     // Get task context if provided
     if (taskId) {
+      this.logger.verbose(`Fetching task with ID: ${taskId}`);
       const task = await this.prisma.task.findUnique({
         where: { id: taskId },
         include: {
@@ -311,6 +356,7 @@ export class EmailEngineService {
       });
       
       if (task) {
+        this.logger.debug('Task data retrieved:', JSON.stringify(task, null, 2));
         context = {
           ...context,
           taskName: task.name,
@@ -321,6 +367,7 @@ export class EmailEngineService {
         
         // If task has an event, use that context too
         if (task.event) {
+          this.logger.verbose('Task has associated event, adding event context');
           context = {
             ...context,
             eventName: task.event.name,
@@ -333,8 +380,14 @@ export class EmailEngineService {
             details: task.event.details || undefined,
           };
         }
+      } else {
+        this.logger.warn(`Task with ID ${taskId} not found in database`);
       }
     }
+
+    this.logger.log('Final context being sent to LLM:');
+    this.logger.log(JSON.stringify(context, null, 2));
+    this.logger.log('=================================');
 
     // Generate the template using the EmailGenerationService
     return this.emailGenerationService.generateEmailTemplate(templateType, context);

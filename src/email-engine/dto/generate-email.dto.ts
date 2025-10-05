@@ -30,6 +30,16 @@ export class GenerateEmailDto {
   @IsEnum(EmailStage)
   stage: EmailStage;
 
+  @ApiProperty({ description: 'Event ID to fetch event information for email context', required: false })
+  @IsOptional()
+  @IsUUID()
+  eventId?: string;
+
+  @ApiProperty({ description: 'Task ID to fetch task information for email context', required: false })
+  @IsOptional()
+  @IsUUID()
+  taskId?: string;
+
   @ApiProperty({ description: 'Additional context for email generation', required: false })
   @IsOptional()
   @IsObject()

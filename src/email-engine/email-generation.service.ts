@@ -82,7 +82,10 @@ export class EmailGenerationService {
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are a professional event coordinator writing a follow-up email. 
 Be polite, professional, and concise. Show understanding that the recipient is busy.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`;
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`;
     const userPrompt = this.buildFollowUpPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -93,7 +96,10 @@ IMPORTANT: Do NOT include any signature, sign-off, or sender information in the 
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are an experienced event coordinator negotiating with vendors. 
 Be professional, respectful, and clear about requirements while staying within budget constraints.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`;
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`;
     const userPrompt = this.buildNegotiationPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -105,6 +111,13 @@ IMPORTANT: Do NOT include any signature, sign-off, or sender information in the 
   ): Promise<EmailTemplate> {
     const systemPrompt = this.getTemplateSystemPrompt(templateType);
     const userPrompt = this.buildTemplatePrompt(templateType, context);
+
+    this.logger.log('=== LLM PROMPT FOR TEMPLATE GENERATION ===');
+    this.logger.log('--- SYSTEM PROMPT ---');
+    this.logger.log(systemPrompt);
+    this.logger.log('--- USER PROMPT ---');
+    this.logger.log(userPrompt);
+    this.logger.log('==========================================');
 
     return this.generateTemplateWithStructuredOutput(systemPrompt, userPrompt);
   }
@@ -182,30 +195,54 @@ IMPORTANT: Do NOT include any signature, sign-off, or sender information in the 
         'initial-inquiry': `You are a professional event coordinator writing an initial inquiry email to a venue. 
 Be professional, clear about the event requirements, and express genuine interest in their services.
 Include specific details about the event and ask relevant questions about their availability, capacity, and pricing.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         'follow-up': `You are following up on a previous venue inquiry. 
 Be polite and understanding that they may be busy. Gently remind them of your previous email and reiterate your interest.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         negotiation: `You are negotiating with a venue about pricing and services. 
 Be professional, highlight the value of the event, and try to find a mutually beneficial arrangement while staying within budget.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         'final-confirmation': `You are confirming the final booking with a venue. 
 Be clear, professional, and confirm all important details including date, time, pricing, and services included.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
       },
       'invite-attendees': {
         'initial-inquiry': `You are inviting someone to an event. 
 Be warm, professional, and make them feel valued. Clearly communicate the event details and why their presence would be appreciated.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         'follow-up': `You are following up on an event invitation. 
 Be friendly and remind them of the event details while making it easy for them to confirm their attendance.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         negotiation: `You are addressing concerns or questions an invitee has about attending. 
 Be understanding, provide additional information, and make accommodations where possible.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
         'final-confirmation': `You are sending final confirmation to an attendee. 
 Provide all necessary details, express excitement about their attendance, and include any last-minute information they need.
-IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`,
       },
     };
 
@@ -217,6 +254,7 @@ IMPORTANT: Do NOT include any signature, sign-off, or sender information in the 
     userPrompt: string,
   ): Promise<EmailTemplate> {
     try {
+      this.logger.debug('Sending request to OpenAI for template generation...');
       const completion = await this.openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
@@ -291,27 +329,32 @@ IMPORTANT: Do NOT include any signature, sign-off, or sender information in the 
       'venue-inquiry': `You are creating an email template for venue inquiries. 
 Create a professional template with placeholders for event details, recipient information, and requirements. 
 Use placeholders like {{EVENT_NAME}}, {{RECIPIENT_NAME}}, etc. The template should be flexible and reusable.
-Generate separate body and signature templates - the signature should include placeholders for sender information.`,
+Generate separate body and signature templates - the signature should include placeholders for sender information.
+IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
       
       'attendee-invitation': `You are creating an email template for event invitations. 
 Create a warm, professional template with placeholders for event details and recipient information. 
 Use placeholders like {{ATTENDEE_NAME}}, {{EVENT_NAME}}, {{EVENT_DATE}}, etc. Make it engaging and welcoming.
-Generate separate body and signature templates - the signature should include placeholders for sender information.`,
+Generate separate body and signature templates - the signature should include placeholders for sender information.
+IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
       
       'follow-up': `You are creating a follow-up email template. 
 Create a polite, professional template that can be used to follow up on previous communications. 
 Include placeholders for context and original communication details.
-Generate separate body and signature templates - the signature should include placeholders for sender information.`,
+Generate separate body and signature templates - the signature should include placeholders for sender information.
+IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
       
       'negotiation': `You are creating a negotiation email template. 
 Create a professional template for discussing terms, pricing, or requirements. 
 Include placeholders for specific negotiation points and constraints.
-Generate separate body and signature templates - the signature should include placeholders for sender information.`,
+Generate separate body and signature templates - the signature should include placeholders for sender information.
+IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
       
       'final-confirmation': `You are creating a final confirmation email template. 
 Create a clear, professional template for confirming final arrangements and details. 
 Include placeholders for all important confirmation details.
-Generate separate body and signature templates - the signature should include placeholders for sender information.`,
+Generate separate body and signature templates - the signature should include placeholders for sender information.
+IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
     };
 
     return prompts[templateType] || prompts['venue-inquiry'];
@@ -396,21 +439,45 @@ Details:\n\n`;
   }
 
   private buildTemplatePrompt(templateType: string, context?: Partial<EmailGenerationContext>): string {
-    let prompt = `Generate a reusable email template for ${templateType}.\n\n`;
+    let prompt = `Generate a ready-to-use email template for ${templateType}.\n\n`;
     
-    prompt += `The template should:\n`;
-    prompt += `- Use placeholders in double curly braces like {{PLACEHOLDER_NAME}}\n`;
-    prompt += `- Be professional and appropriate for business communication\n`;
-    prompt += `- Include common placeholders that would be needed for this type of email\n`;
-    prompt += `- Provide clear instructions for customization\n\n`;
-
-    if (context) {
-      prompt += `Context for template generation:\n`;
-      if (context.eventName) prompt += `- Event context available\n`;
-      if (context.budget) prompt += `- Budget considerations needed\n`;
-      if (context.additionalContext) {
-        prompt += `- Additional requirements: ${JSON.stringify(context.additionalContext, null, 2)}\n`;
-      }
+    if (context && (context.eventName || context.city || context.attendeeCount)) {
+      // If we have specific event context, generate a contextual template
+      prompt += `IMPORTANT: You are generating a template specifically FOR THIS EVENT. Use the ACTUAL event details provided below in the template.\n\n`;
+      prompt += `Event Information (USE THESE ACTUAL VALUES):\n`;
+      
+      if (context.eventName) prompt += `- Event Name: "${context.eventName}" (use this exact name in the template)\n`;
+      if (context.eventDate) prompt += `- Event Date: ${new Date(context.eventDate).toLocaleDateString()} (use this exact date)\n`;
+      if (context.startTime) prompt += `- Start Time: ${context.startTime}\n`;
+      if (context.endTime) prompt += `- End Time: ${context.endTime}\n`;
+      if (context.city) prompt += `- City: "${context.city}" (use this exact city)\n`;
+      if (context.venue) prompt += `- Venue: "${context.venue}" (use this exact venue name)\n`;
+      if (context.attendeeCount) prompt += `- Expected Attendees: ${context.attendeeCount} (use this exact number)\n`;
+      if (context.details) prompt += `- Event Details: ${context.details}\n`;
+      
+      if (context.taskName) prompt += `- Task: ${context.taskName}\n`;
+      if (context.taskType) prompt += `- Task Type: ${context.taskType}\n`;
+      if (context.budget) prompt += `- Budget: ${context.budget}\n`;
+      if (context.foodPreferences) prompt += `- Food Preferences: ${context.foodPreferences}\n`;
+      
+      prompt += `\nThe template should:\n`;
+      prompt += `- Use ONLY placeholders for variable information like: {{RECIPIENT_NAME}}, {{RECIPIENT_COMPANY}}, {{SENDER_NAME}}, {{SENDER_TITLE}}, {{SENDER_COMPANY}}, {{SENDER_EMAIL}}, {{SENDER_PHONE}}\n`;
+      prompt += `- Use the ACTUAL event details provided above (event name, date, city, venue, attendee count) - DO NOT make these placeholders\n`;
+      prompt += `- Be professional and tailored to this specific ${context.eventName || 'event'}\n`;
+      prompt += `- Include relevant questions appropriate for this type of event\n`;
+      prompt += `- Match the formality level appropriate for this event\n`;
+      prompt += `- Generate separate body and signature templates\n`;
+      prompt += `- Write in plain text format without markdown\n`;
+    } else {
+      // Generic template without specific event context
+      prompt += `The template should:\n`;
+      prompt += `- Use placeholders in double curly braces like {{PLACEHOLDER_NAME}}\n`;
+      prompt += `- Be professional and appropriate for business communication\n`;
+      prompt += `- Include common placeholders: {{EVENT_NAME}}, {{EVENT_DATE}}, {{CITY}}, {{VENUE_NAME}}, {{EXPECTED_ATTENDEES}}, {{RECIPIENT_NAME}}, {{RECIPIENT_COMPANY}}, {{SENDER_NAME}}, {{SENDER_TITLE}}, {{SENDER_COMPANY}}, {{SENDER_EMAIL}}, {{SENDER_PHONE}}\n`;
+      prompt += `- Be flexible and reusable for different events\n`;
+      prompt += `- Provide clear instructions for customization\n`;
+      prompt += `- Generate separate body and signature templates\n`;
+      prompt += `- Write in plain text format without markdown\n`;
     }
 
     return prompt;

@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   Query,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { EmailEngineService } from './email-engine.service';
@@ -20,6 +21,8 @@ import { GenerateTemplateDto } from './dto/generate-template.dto';
 @ApiTags('email-engine')
 @Controller('email-engine')
 export class EmailEngineController {
+  private readonly logger = new Logger(EmailEngineController.name);
+
   constructor(
     private readonly emailEngineService: EmailEngineService,
     private readonly emailWorkflowService: EmailWorkflowService,
@@ -172,6 +175,11 @@ export class EmailEngineController {
   @ApiResponse({ status: 201, description: 'Email template generated successfully' })
   @ApiResponse({ status: 400, description: 'Invalid template type' })
   generateEmailTemplate(@Body() generateTemplateDto: GenerateTemplateDto) {
+    this.logger.log('=== TEMPLATE GENERATION ENDPOINT CALLED ===');
+    this.logger.log('Request body received from frontend:');
+    this.logger.log(JSON.stringify(generateTemplateDto, null, 2));
+    this.logger.log('==========================================');
+    
     return this.emailEngineService.generateEmailTemplate(generateTemplateDto);
   }
 }
