@@ -1,0 +1,412 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import OpenAI from 'openai';
+
+export interface GeneratedEmail {
+  subject: string;
+  body: string;
+  tone: string;
+  suggestions?: string[];
+}
+
+export interface EmailTemplate {
+  subjectTemplate: string;
+  bodyTemplate: string;
+  placeholders: string[];
+  instructions: string[];
+  tone: string;
+}
+
+export interface EmailGenerationContext {
+  eventName?: string;
+  eventDate?: Date;
+  startTime?: string;
+  endTime?: string;
+  city?: string;
+  venue?: string;
+  attendeeCount?: number;
+  details?: string;
+  taskName?: string;
+  taskType?: string;
+  budget?: string;
+  foodPreferences?: string;
+  recipientName?: string;
+  recipientCompany?: string;
+  recipientCategory?: string;
+  previousEmails?: Array<{ subject: string; body: string; reply?: string }>;
+  stage: string;
+  additionalContext?: Record<string, any>;
+}
+
+@Injectable()
+export class EmailGenerationService {
+  private readonly logger = new Logger(EmailGenerationService.name);
+  private openai: OpenAI;
+
+  constructor(private configService: ConfigService) {
+    const apiKey = this.configService.get<string>('OPENAI_API_KEY');
+    if (!apiKey) {
+      this.logger.warn('OPENAI_API_KEY not found in environment variables');
+    }
+    this.openai = new OpenAI({ apiKey });
+  }
+
+  async generateVenueInquiryEmail(
+    context: EmailGenerationContext,
+  ): Promise<GeneratedEmail> {
+    const systemPrompt = this.getSystemPromptForStage(
+      'venue-scouting',
+      context.stage,
+    );
+    const userPrompt = this.buildVenueInquiryPrompt(context);
+
+    return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  async generateAttendeeInviteEmail(
+    context: EmailGenerationContext,
+  ): Promise<GeneratedEmail> {
+    const systemPrompt = this.getSystemPromptForStage(
+      'invite-attendees',
+      context.stage,
+    );
+    const userPrompt = this.buildAttendeeInvitePrompt(context);
+
+    return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  async generateFollowUpEmail(
+    context: EmailGenerationContext,
+  ): Promise<GeneratedEmail> {
+    const systemPrompt = `You are a professional event coordinator writing a follow-up email. 
+Be polite, professional, and concise. Show understanding that the recipient is busy.`;
+    const userPrompt = this.buildFollowUpPrompt(context);
+
+    return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  async generateNegotiationEmail(
+    context: EmailGenerationContext,
+  ): Promise<GeneratedEmail> {
+    const systemPrompt = `You are an experienced event coordinator negotiating with vendors. 
+Be professional, respectful, and clear about requirements while staying within budget constraints.`;
+    const userPrompt = this.buildNegotiationPrompt(context);
+
+    return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  async generateEmailTemplate(
+    templateType: string,
+    context?: Partial<EmailGenerationContext>,
+  ): Promise<EmailTemplate> {
+    const systemPrompt = this.getTemplateSystemPrompt(templateType);
+    const userPrompt = this.buildTemplatePrompt(templateType, context);
+
+    return this.generateTemplateWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  private async generateEmailWithStructuredOutput(
+    systemPrompt: string,
+    userPrompt: string,
+  ): Promise<GeneratedEmail> {
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'email_response',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                subject: {
+                  type: 'string',
+                  description: 'The email subject line',
+                },
+                body: {
+                  type: 'string',
+                  description: 'The email body content',
+                },
+                tone: {
+                  type: 'string',
+                  description: 'The tone of the email (professional, friendly, formal, etc.)',
+                },
+                suggestions: {
+                  type: 'array',
+                  description: 'Optional suggestions for improving the email',
+                  items: {
+                    type: 'string',
+                  },
+                },
+              },
+              required: ['subject', 'body', 'tone', 'suggestions'],
+              additionalProperties: false,
+            },
+          },
+        },
+        temperature: 0.7,
+      });
+
+      const content = completion.choices[0].message.content;
+      if (!content) {
+        throw new Error('No content returned from OpenAI');
+      }
+      
+      const parsedContent = JSON.parse(content);
+
+      this.logger.debug(`Generated email: ${parsedContent.subject}`);
+
+      return parsedContent as GeneratedEmail;
+    } catch (error) {
+      this.logger.error('Error generating email:', error);
+      throw new Error(`Failed to generate email: ${error.message}`);
+    }
+  }
+
+  private getSystemPromptForStage(type: string, stage: string): string {
+    const prompts = {
+      'venue-scouting': {
+        'initial-inquiry': `You are a professional event coordinator writing an initial inquiry email to a venue. 
+Be professional, clear about the event requirements, and express genuine interest in their services.
+Include specific details about the event and ask relevant questions about their availability, capacity, and pricing.`,
+        'follow-up': `You are following up on a previous venue inquiry. 
+Be polite and understanding that they may be busy. Gently remind them of your previous email and reiterate your interest.`,
+        negotiation: `You are negotiating with a venue about pricing and services. 
+Be professional, highlight the value of the event, and try to find a mutually beneficial arrangement while staying within budget.`,
+        'final-confirmation': `You are confirming the final booking with a venue. 
+Be clear, professional, and confirm all important details including date, time, pricing, and services included.`,
+      },
+      'invite-attendees': {
+        'initial-inquiry': `You are inviting someone to an event. 
+Be warm, professional, and make them feel valued. Clearly communicate the event details and why their presence would be appreciated.`,
+        'follow-up': `You are following up on an event invitation. 
+Be friendly and remind them of the event details while making it easy for them to confirm their attendance.`,
+        negotiation: `You are addressing concerns or questions an invitee has about attending. 
+Be understanding, provide additional information, and make accommodations where possible.`,
+        'final-confirmation': `You are sending final confirmation to an attendee. 
+Provide all necessary details, express excitement about their attendance, and include any last-minute information they need.`,
+      },
+    };
+
+    return prompts[type]?.[stage] || prompts[type]['initial-inquiry'];
+  }
+
+  private async generateTemplateWithStructuredOutput(
+    systemPrompt: string,
+    userPrompt: string,
+  ): Promise<EmailTemplate> {
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'email_template_response',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                subjectTemplate: {
+                  type: 'string',
+                  description: 'Email subject template with placeholders',
+                },
+                bodyTemplate: {
+                  type: 'string',
+                  description: 'Email body template with placeholders',
+                },
+                placeholders: {
+                  type: 'array',
+                  description: 'List of placeholders used in the template',
+                  items: {
+                    type: 'string',
+                  },
+                },
+                instructions: {
+                  type: 'array',
+                  description: 'Instructions for using the template',
+                  items: {
+                    type: 'string',
+                  },
+                },
+                tone: {
+                  type: 'string',
+                  description: 'The recommended tone for this template',
+                },
+              },
+              required: ['subjectTemplate', 'bodyTemplate', 'placeholders', 'instructions', 'tone'],
+              additionalProperties: false,
+            },
+          },
+        },
+        temperature: 0.7,
+      });
+
+      const content = completion.choices[0].message.content;
+      if (!content) {
+        throw new Error('No content returned from OpenAI');
+      }
+      
+      const parsedContent = JSON.parse(content);
+
+      this.logger.debug(`Generated template: ${parsedContent.subjectTemplate}`);
+
+      return parsedContent as EmailTemplate;
+    } catch (error) {
+      this.logger.error('Error generating template:', error);
+      throw new Error(`Failed to generate template: ${error.message}`);
+    }
+  }
+
+  private getTemplateSystemPrompt(templateType: string): string {
+    const prompts = {
+      'venue-inquiry': `You are creating an email template for venue inquiries. 
+Create a professional template with placeholders for event details, recipient information, and requirements. 
+Use placeholders like {{EVENT_NAME}}, {{RECIPIENT_NAME}}, etc. The template should be flexible and reusable.`,
+      
+      'attendee-invitation': `You are creating an email template for event invitations. 
+Create a warm, professional template with placeholders for event details and recipient information. 
+Use placeholders like {{ATTENDEE_NAME}}, {{EVENT_NAME}}, {{EVENT_DATE}}, etc. Make it engaging and welcoming.`,
+      
+      'follow-up': `You are creating a follow-up email template. 
+Create a polite, professional template that can be used to follow up on previous communications. 
+Include placeholders for context and original communication details.`,
+      
+      'negotiation': `You are creating a negotiation email template. 
+Create a professional template for discussing terms, pricing, or requirements. 
+Include placeholders for specific negotiation points and constraints.`,
+      
+      'final-confirmation': `You are creating a final confirmation email template. 
+Create a clear, professional template for confirming final arrangements and details. 
+Include placeholders for all important confirmation details.`,
+    };
+
+    return prompts[templateType] || prompts['venue-inquiry'];
+  }
+
+  private buildVenueInquiryPrompt(context: EmailGenerationContext): string {
+    let prompt = `Generate an email for a venue inquiry with the following details:\n\n`;
+
+    if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
+    if (context.eventDate)
+      prompt += `Event Date: ${new Date(context.eventDate).toLocaleDateString()}\n`;
+    if (context.startTime) prompt += `Start Time: ${context.startTime}\n`;
+    if (context.endTime) prompt += `End Time: ${context.endTime}\n`;
+    if (context.city) prompt += `City: ${context.city}\n`;
+    if (context.attendeeCount)
+      prompt += `Expected Attendees: ${context.attendeeCount}\n`;
+    if (context.budget) prompt += `Budget Range: ${context.budget}\n`;
+    if (context.details) prompt += `Additional Details: ${context.details}\n`;
+
+    if (context.recipientName)
+      prompt += `\nRecipient Name: ${context.recipientName}\n`;
+    if (context.recipientCompany)
+      prompt += `Venue/Company: ${context.recipientCompany}\n`;
+
+    if (context.previousEmails && context.previousEmails.length > 0) {
+      prompt += `\nPrevious Email Thread:\n`;
+      context.previousEmails.forEach((email, index) => {
+        prompt += `\nEmail ${index + 1}:\nSubject: ${email.subject}\nBody: ${email.body}\n`;
+        if (email.reply) prompt += `Reply: ${email.reply}\n`;
+      });
+    }
+
+    if (context.additionalContext) {
+      prompt += `\nAdditional Context: ${JSON.stringify(context.additionalContext, null, 2)}\n`;
+    }
+
+    return prompt;
+  }
+
+  private buildAttendeeInvitePrompt(context: EmailGenerationContext): string {
+    let prompt = `Generate an event invitation email with the following details:\n\n`;
+
+    if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
+    if (context.eventDate)
+      prompt += `Event Date: ${new Date(context.eventDate).toLocaleDateString()}\n`;
+    if (context.startTime) prompt += `Start Time: ${context.startTime}\n`;
+    if (context.endTime) prompt += `End Time: ${context.endTime}\n`;
+    if (context.city) prompt += `Location: ${context.city}\n`;
+    if (context.venue) prompt += `Venue: ${context.venue}\n`;
+    if (context.details) prompt += `Event Details: ${context.details}\n`;
+
+    if (context.recipientName)
+      prompt += `\nRecipient Name: ${context.recipientName}\n`;
+    if (context.recipientCompany)
+      prompt += `Recipient Company: ${context.recipientCompany}\n`;
+
+    if (context.previousEmails && context.previousEmails.length > 0) {
+      prompt += `\nPrevious Communication:\n`;
+      context.previousEmails.forEach((email, index) => {
+        prompt += `\nEmail ${index + 1}:\nSubject: ${email.subject}\nBody: ${email.body}\n`;
+        if (email.reply) prompt += `Reply: ${email.reply}\n`;
+      });
+    }
+
+    return prompt;
+  }
+
+  private buildTemplatePrompt(templateType: string, context?: Partial<EmailGenerationContext>): string {
+    let prompt = `Generate a reusable email template for ${templateType}.\n\n`;
+    
+    prompt += `The template should:\n`;
+    prompt += `- Use placeholders in double curly braces like {{PLACEHOLDER_NAME}}\n`;
+    prompt += `- Be professional and appropriate for business communication\n`;
+    prompt += `- Include common placeholders that would be needed for this type of email\n`;
+    prompt += `- Provide clear instructions for customization\n\n`;
+
+    if (context) {
+      prompt += `Context for template generation:\n`;
+      if (context.eventName) prompt += `- Event context available\n`;
+      if (context.budget) prompt += `- Budget considerations needed\n`;
+      if (context.additionalContext) {
+        prompt += `- Additional requirements: ${JSON.stringify(context.additionalContext, null, 2)}\n`;
+      }
+    }
+
+    return prompt;
+  }
+
+  private buildFollowUpPrompt(context: EmailGenerationContext): string {
+    let prompt = `Generate a follow-up email based on:\n\n`;
+
+    if (context.previousEmails && context.previousEmails.length > 0) {
+      prompt += `Original Email:\n`;
+      const lastEmail =
+        context.previousEmails[context.previousEmails.length - 1];
+      prompt += `Subject: ${lastEmail.subject}\nBody: ${lastEmail.body}\n`;
+    }
+
+    prompt += `\nThe recipient has not responded yet. Write a polite follow-up.`;
+
+    return prompt;
+  }
+
+  private buildNegotiationPrompt(context: EmailGenerationContext): string {
+    let prompt = `Generate a negotiation email with the following context:\n\n`;
+
+    if (context.budget) prompt += `Budget Constraint: ${context.budget}\n`;
+
+    if (context.previousEmails && context.previousEmails.length > 0) {
+      prompt += `\nPrevious Communication:\n`;
+      context.previousEmails.forEach((email, index) => {
+        prompt += `\nEmail ${index + 1}:\nSubject: ${email.subject}\nBody: ${email.body}\n`;
+        if (email.reply) prompt += `Their Response: ${email.reply}\n`;
+      });
+    }
+
+    if (context.additionalContext) {
+      prompt += `\nNegotiation Points: ${JSON.stringify(context.additionalContext, null, 2)}\n`;
+    }
+
+    return prompt;
+  }
+}

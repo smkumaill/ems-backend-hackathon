@@ -30,6 +30,7 @@ async function bootstrap() {
     .addTag('tasks')
     .addTag('vendors')
     .addTag('attendees')
+    .addTag('email-engine')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, document);

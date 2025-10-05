@@ -116,3 +116,56 @@ model EventAttendee {
   @@unique([eventId, attendeeId])
   @@map("event_attendees")
 }
+
+model EmailWorkflow {
+  id          String   @id @default(uuid())
+  name        String
+  type        String   // venue-scouting, invite-attendees
+  status      String   @default("active") // active, paused, completed
+  eventId     String?
+  taskId      String?
+  emails      Email[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("email_workflows")
+}
+
+model Email {
+  id              String         @id @default(uuid())
+  workflowId      String
+  workflow        EmailWorkflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  recipientType   String         // vendor, attendee
+  recipientId     String?        // vendorId or attendeeId
+  recipientEmail  String
+  recipientName   String?
+  subject         String
+  body            String
+  stage           String         // initial-inquiry, follow-up, negotiation, final-confirmation
+  status          String         @default("draft") // draft, sent, replied, failed
+  sentAt          DateTime?
+  repliedAt       DateTime?
+  reply           String?
+  metadata        Json?          // Store additional context
+  parentEmailId   String?        // For threading
+  parentEmail     Email?         @relation("EmailThread", fields: [parentEmailId], references: [id])
+  replies         Email[]        @relation("EmailThread")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@map("emails")
+}
+
+model EmailTemplate {
+  id          String   @id @default(uuid())
+  name        String
+  type        String   // venue-inquiry, attendee-invite, follow-up, negotiation
+  stage       String   // initial, follow-up, negotiation, confirmation
+  prompt      String   // LLM prompt template
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("email_templates")
+}

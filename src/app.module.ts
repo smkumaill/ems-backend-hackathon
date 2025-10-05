@@ -7,6 +7,7 @@ import { EventsModule } from './events/events.module';
 import { TasksModule } from './tasks/tasks.module';
 import { VendorsModule } from './vendors/vendors.module';
 import { AttendeesModule } from './attendees/attendees.module';
+import { EmailEngineModule } from './email-engine/email-engine.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { AttendeesModule } from './attendees/attendees.module';
     TasksModule,
     VendorsModule,
     AttendeesModule,
+    EmailEngineModule,
   ],
   controllers: [AppController],
   providers: [AppService],

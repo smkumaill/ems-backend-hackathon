@@ -1,0 +1,177 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  Query,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { EmailEngineService } from './email-engine.service';
+import { EmailWorkflowService } from './email-workflow.service';
+import { CreateWorkflowDto } from './dto/create-workflow.dto';
+import { GenerateEmailDto } from './dto/generate-email.dto';
+import { SendEmailDto } from './dto/send-email.dto';
+import { RecordReplyDto } from './dto/record-reply.dto';
+import { GenerateTemplateDto } from './dto/generate-template.dto';
+
+@ApiTags('email-engine')
+@Controller('email-engine')
+export class EmailEngineController {
+  constructor(
+    private readonly emailEngineService: EmailEngineService,
+    private readonly emailWorkflowService: EmailWorkflowService,
+  ) {}
+
+  // Workflow endpoints
+  @Post('workflows')
+  @ApiOperation({ summary: 'Create a new email workflow' })
+  @ApiResponse({ status: 201, description: 'Workflow created successfully' })
+  createWorkflow(@Body() createWorkflowDto: CreateWorkflowDto) {
+    return this.emailWorkflowService.createWorkflow(createWorkflowDto);
+  }
+
+  @Get('workflows')
+  @ApiOperation({ summary: 'Get all workflows' })
+  @ApiResponse({ status: 200, description: 'Return all workflows' })
+  findAllWorkflows() {
+    return this.emailWorkflowService.findAll();
+  }
+
+  @Get('workflows/:id')
+  @ApiOperation({ summary: 'Get a specific workflow' })
+  @ApiResponse({ status: 200, description: 'Return the workflow' })
+  @ApiResponse({ status: 404, description: 'Workflow not found' })
+  findOneWorkflow(@Param('id') id: string) {
+    return this.emailWorkflowService.findOne(id);
+  }
+
+  @Patch('workflows/:id/status')
+  @ApiOperation({ summary: 'Update workflow status' })
+  @ApiResponse({ status: 200, description: 'Workflow status updated' })
+  updateWorkflowStatus(
+    @Param('id') id: string,
+    @Body('status') status: string,
+  ) {
+    return this.emailWorkflowService.updateStatus(id, status);
+  }
+
+  @Delete('workflows/:id')
+  @ApiOperation({ summary: 'Delete a workflow' })
+  @ApiResponse({ status: 200, description: 'Workflow deleted' })
+  deleteWorkflow(@Param('id') id: string) {
+    return this.emailWorkflowService.delete(id);
+  }
+
+  @Get('workflows/event/:eventId')
+  @ApiOperation({ summary: 'Get workflows by event' })
+  @ApiResponse({ status: 200, description: 'Return workflows for event' })
+  getWorkflowsByEvent(@Param('eventId') eventId: string) {
+    return this.emailWorkflowService.getWorkflowsByEvent(eventId);
+  }
+
+  @Get('workflows/task/:taskId')
+  @ApiOperation({ summary: 'Get workflows by task' })
+  @ApiResponse({ status: 200, description: 'Return workflows for task' })
+  getWorkflowsByTask(@Param('taskId') taskId: string) {
+    return this.emailWorkflowService.getWorkflowsByTask(taskId);
+  }
+
+  // Email generation and management endpoints
+  @Post('emails/generate')
+  @ApiOperation({ summary: 'Generate a new email using AI' })
+  @ApiResponse({ status: 201, description: 'Email generated successfully' })
+  @ApiResponse({ status: 404, description: 'Workflow or recipient not found' })
+  generateEmail(@Body() generateEmailDto: GenerateEmailDto) {
+    return this.emailEngineService.generateEmail(generateEmailDto);
+  }
+
+  @Get('emails')
+  @ApiOperation({ summary: 'Get all emails' })
+  @ApiQuery({ name: 'workflowId', required: false })
+  @ApiResponse({ status: 200, description: 'Return all emails' })
+  findAllEmails(@Query('workflowId') workflowId?: string) {
+    return this.emailEngineService.findAllEmails(workflowId);
+  }
+
+  @Get('emails/:id')
+  @ApiOperation({ summary: 'Get a specific email' })
+  @ApiResponse({ status: 200, description: 'Return the email' })
+  @ApiResponse({ status: 404, description: 'Email not found' })
+  findOneEmail(@Param('id') id: string) {
+    return this.emailEngineService.findOneEmail(id);
+  }
+
+  @Patch('emails/:id/status')
+  @ApiOperation({ summary: 'Update email status' })
+  @ApiResponse({ status: 200, description: 'Email status updated' })
+  updateEmailStatus(@Param('id') id: string, @Body('status') status: string) {
+    return this.emailEngineService.updateEmailStatus(id, status);
+  }
+
+  @Post('emails/send')
+  @ApiOperation({ summary: 'Mark email as sent' })
+  @ApiResponse({ status: 200, description: 'Email marked as sent' })
+  sendEmail(@Body() sendEmailDto: SendEmailDto) {
+    return this.emailEngineService.markEmailAsSent(sendEmailDto.emailId);
+  }
+
+  @Post('emails/reply')
+  @ApiOperation({ summary: 'Record a reply to an email' })
+  @ApiResponse({ status: 200, description: 'Reply recorded successfully' })
+  recordReply(@Body() recordReplyDto: RecordReplyDto) {
+    return this.emailEngineService.recordReply(recordReplyDto);
+  }
+
+  @Patch('emails/:id/content')
+  @ApiOperation({ summary: 'Update email content' })
+  @ApiResponse({ status: 200, description: 'Email content updated' })
+  updateEmailContent(
+    @Param('id') id: string,
+    @Body('subject') subject: string,
+    @Body('body') body: string,
+  ) {
+    return this.emailEngineService.updateEmailContent(id, subject, body);
+  }
+
+  @Post('emails/:id/regenerate')
+  @ApiOperation({ summary: 'Regenerate an email with AI' })
+  @ApiResponse({ status: 201, description: 'Email regenerated successfully' })
+  regenerateEmail(
+    @Param('id') id: string,
+    @Body('context') context?: Record<string, any>,
+  ) {
+    return this.emailEngineService.regenerateEmail(id, context);
+  }
+
+  @Delete('emails/:id')
+  @ApiOperation({ summary: 'Delete an email' })
+  @ApiResponse({ status: 200, description: 'Email deleted' })
+  deleteEmail(@Param('id') id: string) {
+    return this.emailEngineService.deleteEmail(id);
+  }
+
+  @Get('emails/recipient/:recipientType/:recipientId')
+  @ApiOperation({ summary: 'Get emails by recipient' })
+  @ApiResponse({ status: 200, description: 'Return emails for recipient' })
+  getEmailsByRecipient(
+    @Param('recipientType') recipientType: string,
+    @Param('recipientId') recipientId: string,
+  ) {
+    return this.emailEngineService.getEmailsByRecipient(
+      recipientId,
+      recipientType,
+    );
+  }
+
+  // Email template generation endpoints
+  @Post('templates/generate')
+  @ApiOperation({ summary: 'Generate an email template' })
+  @ApiResponse({ status: 201, description: 'Email template generated successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid template type' })
+  generateEmailTemplate(@Body() generateTemplateDto: GenerateTemplateDto) {
+    return this.emailEngineService.generateEmailTemplate(generateTemplateDto);
+  }
+}
