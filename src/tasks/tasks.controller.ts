@@ -1,0 +1,68 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { TasksService } from './tasks.service';
+import { CreateTaskDto } from './dto/create-task.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
+
+@ApiTags('tasks')
+@Controller('tasks')
+export class TasksController {
+  constructor(private readonly tasksService: TasksService) {}
+
+  @Post()
+  @ApiOperation({ summary: 'Create a new task' })
+  @ApiResponse({ status: 201, description: 'Task created successfully' })
+  create(@Body() createTaskDto: CreateTaskDto) {
+    return this.tasksService.create(createTaskDto);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Get all tasks' })
+  @ApiResponse({ status: 200, description: 'Return all tasks' })
+  findAll() {
+    return this.tasksService.findAll();
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get task by ID' })
+  @ApiResponse({ status: 200, description: 'Return task with subtasks' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  findOne(@Param('id') id: string) {
+    return this.tasksService.findOne(id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Update task' })
+  @ApiResponse({ status: 200, description: 'Task updated successfully' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto) {
+    return this.tasksService.update(id, updateTaskDto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete task' })
+  @ApiResponse({ status: 204, description: 'Task deleted successfully' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  remove(@Param('id') id: string) {
+    return this.tasksService.remove(id);
+  }
+
+  @Post(':id/subtasks')
+  @ApiOperation({ summary: 'Add subtask to task' })
+  @ApiResponse({ status: 201, description: 'Subtask added successfully' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  addSubtask(@Param('id') id: string, @Body() subtaskData: any) {
+    return this.tasksService.addSubtask(id, subtaskData);
+  }
+}

@@ -1,0 +1,48 @@
+import { IsString, IsOptional, IsDateString, IsArray, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class CreateTaskDto {
+  @ApiProperty({ description: 'Task name', example: 'Venue Scouting' })
+  @IsString()
+  name: string;
+
+  @ApiPropertyOptional({ description: 'Task type', example: 'venue-scouting' })
+  @IsString()
+  @IsOptional()
+  type?: string;
+
+  @ApiPropertyOptional({ description: 'Decision date', example: '2025-01-20T00:00:00Z' })
+  @IsDateString()
+  @IsOptional()
+  decisionDate?: string;
+
+  @ApiPropertyOptional({ description: 'Decision time', example: '14:00' })
+  @IsString()
+  @IsOptional()
+  decisionTime?: string;
+
+  @ApiPropertyOptional({ description: 'Budget', example: '50000' })
+  @IsString()
+  @IsOptional()
+  budget?: string;
+
+  @ApiPropertyOptional({ description: 'Food catering preferences' })
+  @IsString()
+  @IsOptional()
+  foodCateringPreferences?: string;
+
+  @ApiPropertyOptional({ description: 'Additional details' })
+  @IsString()
+  @IsOptional()
+  additionalDetails?: string;
+
+  @ApiProperty({ description: 'Event ID' })
+  @IsUUID()
+  eventId: string;
+
+  @ApiPropertyOptional({ description: 'Vendor IDs', type: [String] })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  @IsOptional()
+  vendorIds?: string[];
+}
