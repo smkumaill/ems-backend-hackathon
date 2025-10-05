@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 export interface GeneratedEmail {
   subject: string;
   body: string;
+  signature: string;
   tone: string;
   suggestions?: string[];
 }
@@ -12,6 +13,7 @@ export interface GeneratedEmail {
 export interface EmailTemplate {
   subjectTemplate: string;
   bodyTemplate: string;
+  signatureTemplate: string;
   placeholders: string[];
   instructions: string[];
   tone: string;
@@ -79,7 +81,8 @@ export class EmailGenerationService {
     context: EmailGenerationContext,
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are a professional event coordinator writing a follow-up email. 
-Be polite, professional, and concise. Show understanding that the recipient is busy.`;
+Be polite, professional, and concise. Show understanding that the recipient is busy.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`;
     const userPrompt = this.buildFollowUpPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -89,7 +92,8 @@ Be polite, professional, and concise. Show understanding that the recipient is b
     context: EmailGenerationContext,
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are an experienced event coordinator negotiating with vendors. 
-Be professional, respectful, and clear about requirements while staying within budget constraints.`;
+Be professional, respectful, and clear about requirements while staying within budget constraints.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`;
     const userPrompt = this.buildNegotiationPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -132,6 +136,10 @@ Be professional, respectful, and clear about requirements while staying within b
                   type: 'string',
                   description: 'The email body content',
                 },
+                signature: {
+                  type: 'string',
+                  description: 'The email signature block',
+                },
                 tone: {
                   type: 'string',
                   description: 'The tone of the email (professional, friendly, formal, etc.)',
@@ -144,7 +152,7 @@ Be professional, respectful, and clear about requirements while staying within b
                   },
                 },
               },
-              required: ['subject', 'body', 'tone', 'suggestions'],
+              required: ['subject', 'body', 'signature', 'tone', 'suggestions'],
               additionalProperties: false,
             },
           },
@@ -173,23 +181,31 @@ Be professional, respectful, and clear about requirements while staying within b
       'venue-scouting': {
         'initial-inquiry': `You are a professional event coordinator writing an initial inquiry email to a venue. 
 Be professional, clear about the event requirements, and express genuine interest in their services.
-Include specific details about the event and ask relevant questions about their availability, capacity, and pricing.`,
+Include specific details about the event and ask relevant questions about their availability, capacity, and pricing.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         'follow-up': `You are following up on a previous venue inquiry. 
-Be polite and understanding that they may be busy. Gently remind them of your previous email and reiterate your interest.`,
+Be polite and understanding that they may be busy. Gently remind them of your previous email and reiterate your interest.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         negotiation: `You are negotiating with a venue about pricing and services. 
-Be professional, highlight the value of the event, and try to find a mutually beneficial arrangement while staying within budget.`,
+Be professional, highlight the value of the event, and try to find a mutually beneficial arrangement while staying within budget.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         'final-confirmation': `You are confirming the final booking with a venue. 
-Be clear, professional, and confirm all important details including date, time, pricing, and services included.`,
+Be clear, professional, and confirm all important details including date, time, pricing, and services included.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
       },
       'invite-attendees': {
         'initial-inquiry': `You are inviting someone to an event. 
-Be warm, professional, and make them feel valued. Clearly communicate the event details and why their presence would be appreciated.`,
+Be warm, professional, and make them feel valued. Clearly communicate the event details and why their presence would be appreciated.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         'follow-up': `You are following up on an event invitation. 
-Be friendly and remind them of the event details while making it easy for them to confirm their attendance.`,
+Be friendly and remind them of the event details while making it easy for them to confirm their attendance.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         negotiation: `You are addressing concerns or questions an invitee has about attending. 
-Be understanding, provide additional information, and make accommodations where possible.`,
+Be understanding, provide additional information, and make accommodations where possible.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
         'final-confirmation': `You are sending final confirmation to an attendee. 
-Provide all necessary details, express excitement about their attendance, and include any last-minute information they need.`,
+Provide all necessary details, express excitement about their attendance, and include any last-minute information they need.
+IMPORTANT: Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.`,
       },
     };
 
@@ -223,6 +239,10 @@ Provide all necessary details, express excitement about their attendance, and in
                   type: 'string',
                   description: 'Email body template with placeholders',
                 },
+                signatureTemplate: {
+                  type: 'string',
+                  description: 'Email signature template with placeholders',
+                },
                 placeholders: {
                   type: 'array',
                   description: 'List of placeholders used in the template',
@@ -242,7 +262,7 @@ Provide all necessary details, express excitement about their attendance, and in
                   description: 'The recommended tone for this template',
                 },
               },
-              required: ['subjectTemplate', 'bodyTemplate', 'placeholders', 'instructions', 'tone'],
+              required: ['subjectTemplate', 'bodyTemplate', 'signatureTemplate', 'placeholders', 'instructions', 'tone'],
               additionalProperties: false,
             },
           },
@@ -270,30 +290,43 @@ Provide all necessary details, express excitement about their attendance, and in
     const prompts = {
       'venue-inquiry': `You are creating an email template for venue inquiries. 
 Create a professional template with placeholders for event details, recipient information, and requirements. 
-Use placeholders like {{EVENT_NAME}}, {{RECIPIENT_NAME}}, etc. The template should be flexible and reusable.`,
+Use placeholders like {{EVENT_NAME}}, {{RECIPIENT_NAME}}, etc. The template should be flexible and reusable.
+Generate separate body and signature templates - the signature should include placeholders for sender information.`,
       
       'attendee-invitation': `You are creating an email template for event invitations. 
 Create a warm, professional template with placeholders for event details and recipient information. 
-Use placeholders like {{ATTENDEE_NAME}}, {{EVENT_NAME}}, {{EVENT_DATE}}, etc. Make it engaging and welcoming.`,
+Use placeholders like {{ATTENDEE_NAME}}, {{EVENT_NAME}}, {{EVENT_DATE}}, etc. Make it engaging and welcoming.
+Generate separate body and signature templates - the signature should include placeholders for sender information.`,
       
       'follow-up': `You are creating a follow-up email template. 
 Create a polite, professional template that can be used to follow up on previous communications. 
-Include placeholders for context and original communication details.`,
+Include placeholders for context and original communication details.
+Generate separate body and signature templates - the signature should include placeholders for sender information.`,
       
       'negotiation': `You are creating a negotiation email template. 
 Create a professional template for discussing terms, pricing, or requirements. 
-Include placeholders for specific negotiation points and constraints.`,
+Include placeholders for specific negotiation points and constraints.
+Generate separate body and signature templates - the signature should include placeholders for sender information.`,
       
       'final-confirmation': `You are creating a final confirmation email template. 
 Create a clear, professional template for confirming final arrangements and details. 
-Include placeholders for all important confirmation details.`,
+Include placeholders for all important confirmation details.
+Generate separate body and signature templates - the signature should include placeholders for sender information.`,
     };
 
     return prompts[templateType] || prompts['venue-inquiry'];
   }
 
   private buildVenueInquiryPrompt(context: EmailGenerationContext): string {
-    let prompt = `Generate an email for a venue inquiry with the following details:\n\n`;
+    let prompt = `Generate an email for a venue inquiry with the following details. 
+    
+IMPORTANT: 
+- Create the email body content WITHOUT any signature, sign-off, or closing phrases
+- Do NOT include "Best regards", "Sincerely", "Thank you", or any closing in the body
+- Generate a separate professional signature block
+- The body should end with the main content, not a closing
+
+Details:\n\n`;
 
     if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
     if (context.eventDate)
@@ -327,7 +360,15 @@ Include placeholders for all important confirmation details.`,
   }
 
   private buildAttendeeInvitePrompt(context: EmailGenerationContext): string {
-    let prompt = `Generate an event invitation email with the following details:\n\n`;
+    let prompt = `Generate an event invitation email with the following details.
+
+IMPORTANT: 
+- Create the email body content WITHOUT any signature, sign-off, or closing phrases
+- Do NOT include "Best regards", "Sincerely", "Looking forward", or any closing in the body
+- Generate a separate professional signature block
+- The body should end with the main content, not a closing
+
+Details:\n\n`;
 
     if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
     if (context.eventDate)
@@ -376,7 +417,15 @@ Include placeholders for all important confirmation details.`,
   }
 
   private buildFollowUpPrompt(context: EmailGenerationContext): string {
-    let prompt = `Generate a follow-up email based on:\n\n`;
+    let prompt = `Generate a follow-up email based on the following.
+
+IMPORTANT: 
+- Create the email body content WITHOUT any signature, sign-off, or closing phrases
+- Do NOT include "Best regards", "Sincerely", "Thank you", or any closing in the body
+- Generate a separate professional signature block
+- The body should end with the main content, not a closing
+
+Details:\n\n`;
 
     if (context.previousEmails && context.previousEmails.length > 0) {
       prompt += `Original Email:\n`;
@@ -391,7 +440,15 @@ Include placeholders for all important confirmation details.`,
   }
 
   private buildNegotiationPrompt(context: EmailGenerationContext): string {
-    let prompt = `Generate a negotiation email with the following context:\n\n`;
+    let prompt = `Generate a negotiation email with the following context.
+
+IMPORTANT: 
+- Create the email body content WITHOUT any signature, sign-off, or closing phrases
+- Do NOT include "Best regards", "Sincerely", "Thank you", or any closing in the body
+- Generate a separate professional signature block
+- The body should end with the main content, not a closing
+
+Details:\n\n`;
 
     if (context.budget) prompt += `Budget Constraint: ${context.budget}\n`;
 

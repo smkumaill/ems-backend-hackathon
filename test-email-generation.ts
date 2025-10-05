@@ -52,6 +52,8 @@ async function testEmailGeneration() {
     console.log(`🎭 Tone: ${venueEmail.tone}`);
     console.log('\n📝 Body:');
     console.log(venueEmail.body);
+    console.log('\n✍️ Signature:');
+    console.log(venueEmail.signature);
     
     if (venueEmail.suggestions && venueEmail.suggestions.length > 0) {
       console.log('\n💡 AI Suggestions:');
@@ -87,6 +89,8 @@ async function testEmailGeneration() {
     console.log(`🎭 Tone: ${attendeeEmail.tone}`);
     console.log('\n📝 Body:');
     console.log(attendeeEmail.body);
+    console.log('\n✍️ Signature:');
+    console.log(attendeeEmail.signature);
     
     if (attendeeEmail.suggestions && attendeeEmail.suggestions.length > 0) {
       console.log('\n💡 AI Suggestions:');

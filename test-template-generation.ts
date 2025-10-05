@@ -42,6 +42,8 @@ async function testTemplateGeneration() {
     console.log(`🎭 Tone: ${venueTemplate.tone}`);
     console.log('\n📝 Body Template:');
     console.log(venueTemplate.bodyTemplate);
+    console.log('\n✍️ Signature Template:');
+    console.log(venueTemplate.signatureTemplate);
     
     console.log('\n🔤 Placeholders:');
     venueTemplate.placeholders.forEach((placeholder, index) => {
@@ -75,6 +77,8 @@ async function testTemplateGeneration() {
     console.log(`🎭 Tone: ${attendeeTemplate.tone}`);
     console.log('\n📝 Body Template:');
     console.log(attendeeTemplate.bodyTemplate);
+    console.log('\n✍️ Signature Template:');
+    console.log(attendeeTemplate.signatureTemplate);
     
     console.log('\n🔤 Placeholders:');
     attendeeTemplate.placeholders.forEach((placeholder, index) => {
@@ -99,6 +103,8 @@ async function testTemplateGeneration() {
     console.log(`🎭 Tone: ${followUpTemplate.tone}`);
     console.log('\n📝 Body Template:');
     console.log(followUpTemplate.bodyTemplate);
+    console.log('\n✍️ Signature Template:');
+    console.log(followUpTemplate.signatureTemplate);
     
     console.log('\n🔤 Placeholders:');
     followUpTemplate.placeholders.forEach((placeholder, index) => {
