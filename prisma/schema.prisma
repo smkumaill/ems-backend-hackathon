@@ -44,6 +44,7 @@ model Task {
   subtasks                  Subtask[]
   taskVendors               TaskVendor[]
   emails                    Email[]   // Direct association with emails
+  taskEmailTemplates        TaskEmailTemplate[]  // Templates associated with this task
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
 
@@ -75,6 +76,7 @@ model Vendor {
   reviews     Int      @default(0)
   type        String   @default("vendor") // vendor or personal
   taskVendors TaskVendor[]
+  emails      Email[]  // Direct association with emails sent to this vendor
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -89,6 +91,7 @@ model Attendee {
   company       String?
   role          String?
   eventAttendees EventAttendee[]
+  emails        Email[]  // Direct association with emails sent to this attendee
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -145,6 +148,11 @@ model Email {
   recipientId     String?        // vendorId or attendeeId
   recipientEmail  String
   recipientName   String?
+  // Direct foreign key relations for better querying
+  vendorId        String?        // Direct vendor relation
+  vendor          Vendor?        @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  attendeeId      String?        // Direct attendee relation
+  attendee        Attendee?      @relation(fields: [attendeeId], references: [id], onDelete: SetNull)
   subject         String
   body            String
   stage           String         // initial-inquiry, follow-up, negotiation, final-confirmation
@@ -159,6 +167,9 @@ model Email {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
+  @@index([vendorId, taskId])   // Index for vendor-task email queries
+  @@index([attendeeId, eventId]) // Index for attendee-event email queries
+  @@index([parentEmailId])       // Index for email thread queries
   @@map("emails")
 }
 
@@ -170,8 +181,22 @@ model EmailTemplate {
   prompt      String   // LLM prompt template
   description String?
   isActive    Boolean  @default(true)
+  taskEmailTemplates TaskEmailTemplate[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@map("email_templates")
+}
+
+model TaskEmailTemplate {
+  id          String        @id @default(uuid())
+  taskId      String
+  templateId  String
+  task        Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  template    EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  isDefault   Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+
+  @@unique([taskId, templateId])
+  @@map("task_email_templates")
 }
