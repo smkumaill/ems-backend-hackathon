@@ -139,6 +139,9 @@ export class EmailEngineService {
         recipientId: recipientId,
         recipientEmail: recipient.email,
         recipientName: recipient.name,
+        // NEW: Direct foreign key relations
+        vendorId: recipientType === 'vendor' ? recipientId : null,
+        attendeeId: recipientType === 'attendee' ? recipientId : null,
         subject: generatedEmail.subject,
         body: generatedEmail.body,
         stage: stage,
@@ -156,6 +159,8 @@ export class EmailEngineService {
         workflow: true,
         event: true,              // Include event data
         task: true,               // Include task data
+        vendor: true,             // Include vendor data
+        attendee: true,           // Include attendee data
         parentEmail: true,
       },
     });
@@ -390,6 +395,147 @@ export class EmailEngineService {
     this.logger.log('=================================');
 
     // Generate the template using the EmailGenerationService
-    return this.emailGenerationService.generateEmailTemplate(templateType, context);
+    const generatedTemplate = await this.emailGenerationService.generateEmailTemplate(templateType, context);
+
+    // If taskId is provided, automatically save the template to the database
+    if (taskId) {
+      this.logger.log(`TaskId provided, checking if template should be saved...`);
+      
+      // Check if template already exists for this task and type
+      const existingTemplate = await this.prisma.taskEmailTemplate.findUnique({
+        where: {
+          taskId_templateType: {
+            taskId,
+            templateType,
+          },
+        },
+      });
+
+      if (existingTemplate) {
+        this.logger.log(`Template already exists for task ${taskId} and type ${templateType}, skipping save`);
+      } else {
+        this.logger.log(`Saving new template for task ${taskId} and type ${templateType}`);
+        await this.prisma.taskEmailTemplate.create({
+          data: {
+            taskId,
+            templateType,
+            subjectTemplate: generatedTemplate.subjectTemplate,
+            bodyTemplate: generatedTemplate.bodyTemplate,
+            signatureTemplate: generatedTemplate.signatureTemplate,
+            placeholders: generatedTemplate.placeholders,
+            instructions: generatedTemplate.instructions,
+            tone: generatedTemplate.tone,
+          },
+        });
+        this.logger.log(`Template saved successfully`);
+      }
+    }
+
+    return generatedTemplate;
+  }
+
+  // Template Management Methods
+
+  async saveTemplate(saveTemplateDto: any) {
+    const { taskId, templateType, subjectTemplate, bodyTemplate, signatureTemplate, placeholders, instructions, tone } = saveTemplateDto;
+
+    this.logger.log(`Saving template for task ${taskId}, type: ${templateType}`);
+
+    // Check if task exists
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!task) {
+      throw new NotFoundException(`Task with ID ${taskId} not found`);
+    }
+
+    // Check if template already exists for this task and type
+    const existingTemplate = await this.prisma.taskEmailTemplate.findUnique({
+      where: {
+        taskId_templateType: {
+          taskId,
+          templateType,
+        },
+      },
+    });
+
+    if (existingTemplate) {
+      // Update existing template
+      return this.prisma.taskEmailTemplate.update({
+        where: { id: existingTemplate.id },
+        data: {
+          subjectTemplate,
+          bodyTemplate,
+          signatureTemplate,
+          placeholders,
+          instructions,
+          tone,
+        },
+        include: {
+          task: true,
+        },
+      });
+    }
+
+    // Create new template
+    return this.prisma.taskEmailTemplate.create({
+      data: {
+        taskId,
+        templateType,
+        subjectTemplate,
+        bodyTemplate,
+        signatureTemplate,
+        placeholders,
+        instructions,
+        tone,
+      },
+      include: {
+        task: true,
+      },
+    });
+  }
+
+  async getTaskTemplates(taskId: string) {
+    this.logger.log(`Fetching templates for task ${taskId}`);
+
+    const templates = await this.prisma.taskEmailTemplate.findMany({
+      where: { taskId },
+      include: {
+        task: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return templates;
+  }
+
+  async getTemplateById(id: string) {
+    const template = await this.prisma.taskEmailTemplate.findUnique({
+      where: { id },
+      include: {
+        task: true,
+      },
+    });
+
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${id} not found`);
+    }
+
+    return template;
+  }
+
+  async deleteTemplate(id: string) {
+    const template = await this.prisma.taskEmailTemplate.findUnique({
+      where: { id },
+    });
+
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${id} not found`);
+    }
+
+    return this.prisma.taskEmailTemplate.delete({
+      where: { id },
+    });
   }
 }

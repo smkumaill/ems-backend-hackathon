@@ -8,6 +8,7 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { TasksService } from './tasks.service';
@@ -17,12 +18,19 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 @ApiTags('tasks')
 @Controller('tasks')
 export class TasksController {
+  private readonly logger = new Logger(TasksController.name);
+
   constructor(private readonly tasksService: TasksService) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a new task' })
   @ApiResponse({ status: 201, description: 'Task created successfully' })
   create(@Body() createTaskDto: CreateTaskDto) {
+    this.logger.log('=== TASK CREATION ENDPOINT CALLED ===');
+    this.logger.log('Request body received from frontend:');
+    this.logger.log(JSON.stringify(createTaskDto, null, 2));
+    this.logger.log('======================================');
+    
     return this.tasksService.create(createTaskDto);
   }
 

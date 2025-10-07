@@ -1,13 +1,29 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger(TasksService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async create(createTaskDto: CreateTaskDto) {
+    this.logger.log('=== CREATE TASK SERVICE CALLED ===');
+    this.logger.log('All fields received from frontend:');
+    this.logger.log(`- name: ${createTaskDto.name}`);
+    this.logger.log(`- type: ${createTaskDto.type || 'not provided'}`);
+    this.logger.log(`- decisionDate: ${createTaskDto.decisionDate || 'not provided'}`);
+    this.logger.log(`- decisionTime: ${createTaskDto.decisionTime || 'not provided'}`);
+    this.logger.log(`- budget: ${createTaskDto.budget || 'not provided'}`);
+    this.logger.log(`- foodCateringPreferences: ${createTaskDto.foodCateringPreferences || 'not provided'}`);
+    this.logger.log(`- additionalDetails: ${createTaskDto.additionalDetails || 'not provided'}`);
+    this.logger.log(`- emailTemplate: ${createTaskDto.emailTemplate ? `YES (${createTaskDto.emailTemplate.length} characters)` : 'not provided'}`);
+    this.logger.log(`- eventId: ${createTaskDto.eventId}`);
+    this.logger.log(`- vendorIds: ${createTaskDto.vendorIds ? `[${createTaskDto.vendorIds.join(', ')}]` : 'not provided'}`);
+    this.logger.log('===================================');
+
     const { vendorIds, ...taskData } = createTaskDto;
 
     return this.prisma.task.create({
@@ -74,9 +90,16 @@ export class TasksService {
   }
 
   async update(id: string, updateTaskDto: UpdateTaskDto) {
-    await this.findOne(id);
+    // Check if task exists first
+    const existingTask = await this.prisma.task.findUnique({
+      where: { id },
+    });
 
-    const { vendorIds, ...taskData } = updateTaskDto;
+    if (!existingTask) {
+      throw new NotFoundException(`Task with ID ${id} not found`);
+    }
+
+    const { vendorIds, emailTemplate, ...taskData } = updateTaskDto;
 
     // If vendorIds are provided, update the relations
     if (vendorIds !== undefined) {
@@ -96,6 +119,9 @@ export class TasksService {
       }
     }
 
+    // Only update emailTemplate if it's provided and not already set
+    const shouldUpdateTemplate = emailTemplate && !(existingTask as any).emailTemplate;
+
     return this.prisma.task.update({
       where: { id },
       data: {
@@ -103,6 +129,7 @@ export class TasksService {
         ...(taskData.decisionDate && {
           decisionDate: new Date(taskData.decisionDate),
         }),
+        ...(shouldUpdateTemplate && { emailTemplate }),
       },
       include: {
         subtasks: true,

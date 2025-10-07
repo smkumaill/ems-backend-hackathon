@@ -8,6 +8,7 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { EventsService } from './events.service';
@@ -17,6 +18,8 @@ import { UpdateEventDto } from './dto/update-event.dto';
 @ApiTags('events')
 @Controller('events')
 export class EventsController {
+  private readonly logger = new Logger(EventsController.name);
+
   constructor(private readonly eventsService: EventsService) {}
 
   @Post()
@@ -63,6 +66,12 @@ export class EventsController {
   @ApiResponse({ status: 201, description: 'Task added successfully' })
   @ApiResponse({ status: 404, description: 'Event not found' })
   addTask(@Param('id') id: string, @Body() taskData: any) {
+    this.logger.log('=== ADD TASK TO EVENT ENDPOINT CALLED ===');
+    this.logger.log(`Event ID: ${id}`);
+    this.logger.log('Task data received from frontend:');
+    this.logger.log(JSON.stringify(taskData, null, 2));
+    this.logger.log('=========================================');
+    
     return this.eventsService.addTask(id, taskData);
   }
 }

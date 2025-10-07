@@ -39,6 +39,7 @@ model Task {
   budget                    String?
   foodCateringPreferences   String?
   additionalDetails         String?
+  emailTemplate             String?   @db.Text  // Email template text for this task
   eventId                   String
   event                     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   subtasks                  Subtask[]
@@ -173,30 +174,25 @@ model Email {
   @@map("emails")
 }
 
-model EmailTemplate {
-  id          String   @id @default(uuid())
-  name        String
-  type        String   // venue-inquiry, attendee-invite, follow-up, negotiation
-  stage       String   // initial, follow-up, negotiation, confirmation
-  prompt      String   // LLM prompt template
-  description String?
-  isActive    Boolean  @default(true)
-  taskEmailTemplates TaskEmailTemplate[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@map("email_templates")
-}
-
 model TaskEmailTemplate {
-  id          String        @id @default(uuid())
-  taskId      String
-  templateId  String
-  task        Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  template    EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  isDefault   Boolean       @default(false)
-  createdAt   DateTime      @default(now())
-
-  @@unique([taskId, templateId])
+  id            String   @id @default(uuid())
+  taskId        String
+  task          Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  templateType  String   // 'venue-inquiry', 'follow-up', etc.
+  
+  // Template content with placeholders
+  subjectTemplate    String
+  bodyTemplate       String  @db.Text
+  signatureTemplate  String?
+  placeholders       String[] // Array of placeholder names
+  instructions       String[] // Usage instructions
+  tone              String
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@unique([taskId, templateType])
+  @@index([taskId])
   @@map("task_email_templates")
 }
+

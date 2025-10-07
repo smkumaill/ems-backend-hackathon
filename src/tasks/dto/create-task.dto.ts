@@ -36,6 +36,11 @@ export class CreateTaskDto {
   @IsOptional()
   additionalDetails?: string;
 
+  @ApiPropertyOptional({ description: 'Email template for this task' })
+  @IsString()
+  @IsOptional()
+  emailTemplate?: string;
+
   @ApiProperty({ description: 'Event ID' })
   @IsUUID()
   eventId: string;
