@@ -10,8 +10,34 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id               String   @id @default(uuid())
+  email            String   @unique
+  name             String?
+  password         String?  // For basic auth (optional)
+  
+  // Gmail OAuth2 integration
+  gmailAccessToken    String?  @db.Text
+  gmailRefreshToken   String?  @db.Text
+  gmailTokenExpiry    DateTime?
+  gmailEmail          String?
+  gmailConnected      Boolean  @default(false)
+  
+  // Gmail Push Notifications (Webhooks)
+  gmailHistoryId      String?  // Last known history ID for incremental sync
+  gmailWatchExpiration DateTime? // When the Gmail watch expires (needs renewal)
+  
+  events           Event[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  @@map("users")
+}
+
 model Event {
   id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
   dateCreated DateTime @default(now())
   eventDate   DateTime
@@ -158,6 +184,11 @@ model Email {
   body            String
   stage           String         // initial-inquiry, follow-up, negotiation, final-confirmation
   status          String         @default("draft") // draft, sent, replied, failed
+  
+  // Gmail integration fields
+  gmailMessageId  String?        // Gmail message ID for tracking
+  gmailThreadId   String?        // Gmail thread ID for conversation tracking
+  
   sentAt          DateTime?
   repliedAt       DateTime?
   reply           String?

@@ -1,0 +1,220 @@
+import { 
+  Controller, 
+  Get, 
+  Post, 
+  Delete,
+  Body, 
+  Param, 
+  Query,
+  Logger,
+  BadRequestException,
+  Redirect,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { GmailService } from './gmail.service';
+
+@ApiTags('gmail')
+@Controller('gmail')
+export class GmailController {
+  private readonly logger = new Logger(GmailController.name);
+
+  constructor(private readonly gmailService: GmailService) {}
+
+  /**
+   * Step 1: Get Gmail OAuth URL for user to authorize
+   */
+    @Get('auth/url')
+  @ApiOperation({ summary: 'Get Gmail OAuth authorization URL' })
+  @ApiQuery({
+    name: 'userId',
+    description: 'User ID to link Gmail account',
+    required: true,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns OAuth URL for user to authorize Gmail access',
+  })
+  getAuthUrl(@Query('userId') userId: string) {
+    if (!userId) {
+      throw new BadRequestException('userId is required');
+    }
+    const authUrl = this.gmailService.getAuthUrl(userId);
+    return { authUrl };
+  }
+
+  /**
+   * Step 2: OAuth callback - exchange code for tokens
+   */
+  @Get('auth/callback')
+  @ApiOperation({ summary: 'Gmail OAuth2 callback - Exchange code for tokens' })
+  @ApiQuery({ name: 'code', description: 'Authorization code from Google' })
+  @ApiQuery({ name: 'state', description: 'User ID passed from OAuth flow' })
+  @Redirect() // Redirect to frontend after success
+  async handleCallback(
+    @Query('code') code: string,
+    @Query('state') userId: string,
+  ) {
+    this.logger.log(`OAuth callback received - code: ${code ? 'present' : 'missing'}, state (userId): ${userId || 'missing'}`);
+    
+    if (!code || !userId) {
+      throw new BadRequestException('Missing code or userId (state parameter)');
+    }
+
+    try {
+      await this.gmailService.connectGmailAccount(userId, code);
+      
+      // Redirect to frontend success page
+      return { 
+        url: `${process.env.FRONTEND_URL}/gmail/success`,
+        statusCode: 302,
+      };
+    } catch (error) {
+      this.logger.error('Failed to connect Gmail:', error);
+      // Redirect to frontend error page
+      return { 
+        url: `${process.env.FRONTEND_URL}/gmail/error?message=${encodeURIComponent(error.message)}`,
+        statusCode: 302,
+      };
+    }
+  }
+
+  /**
+   * Connect Gmail account (alternative to callback)
+   */
+  @Post('connect')
+  @ApiOperation({ summary: 'Connect Gmail account with authorization code' })
+  @ApiResponse({ status: 200, description: 'Gmail account connected successfully' })
+  async connectGmail(
+    @Body('userId') userId: string,
+    @Body('authCode') authCode: string,
+  ) {
+    this.logger.log(`Connecting Gmail for user: ${userId}`);
+    
+    const result = await this.gmailService.connectGmailAccount(userId, authCode);
+    
+    return {
+      message: 'Gmail account connected successfully',
+      ...result,
+    };
+  }
+
+  /**
+   * Disconnect Gmail account
+   */
+  @Delete('disconnect/:userId')
+  @ApiOperation({ summary: 'Disconnect Gmail account' })
+  @ApiResponse({ status: 200, description: 'Gmail account disconnected' })
+  async disconnectGmail(@Param('userId') userId: string) {
+    this.logger.log(`Disconnecting Gmail for user: ${userId}`);
+    
+    await this.gmailService.disconnectGmailAccount(userId);
+    
+    return {
+      message: 'Gmail account disconnected successfully',
+    };
+  }
+
+  /**
+   * Get Gmail connection status
+   */
+  @Get('status/:userId')
+  @ApiOperation({ summary: 'Get Gmail connection status' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Returns Gmail connection status',
+    schema: {
+      type: 'object',
+      properties: {
+        connected: { type: 'boolean' },
+        email: { type: 'string' },
+        tokenExpiry: { type: 'string', format: 'date-time' },
+      },
+    },
+  })
+  async getStatus(@Param('userId') userId: string) {
+    return this.gmailService.getGmailStatus(userId);
+  }
+
+  /**
+   * Send email through Gmail
+   */
+  @Post('send')
+  @ApiOperation({ summary: 'Send email through Gmail' })
+  @ApiResponse({ status: 200, description: 'Email sent successfully' })
+  async sendEmail(
+    @Body('userId') userId: string,
+    @Body('to') to: string,
+    @Body('subject') subject: string,
+    @Body('body') body: string,
+    @Body('html') html?: string,
+    @Body('threadId') threadId?: string,
+    @Body('inReplyTo') inReplyTo?: string,
+    @Body('references') references?: string,
+  ) {
+    this.logger.log(`Sending Gmail email from user: ${userId}`);
+    this.logger.log(`  To: ${to}`);
+    this.logger.log(`  Subject: ${subject}`);
+    
+    const result = await this.gmailService.sendEmail(userId, {
+      to,
+      subject,
+      body,
+      html,
+      threadId,
+      inReplyTo,
+      references,
+    });
+    
+    return {
+      message: 'Email sent successfully',
+      ...result,
+    };
+  }
+
+  /**
+   * Get email thread
+   */
+  @Get('thread/:userId/:threadId')
+  @ApiOperation({ summary: 'Get all emails in a Gmail thread' })
+  @ApiResponse({ status: 200, description: 'Returns thread messages' })
+  async getThread(
+    @Param('userId') userId: string,
+    @Param('threadId') threadId: string,
+  ) {
+    this.logger.log(`Fetching Gmail thread: ${threadId} for user: ${userId}`);
+    
+    const messages = await this.gmailService.getThread(userId, threadId);
+    
+    return {
+      threadId,
+      messageCount: messages.length,
+      messages,
+    };
+  }
+
+  /**
+   * Search Gmail emails
+   */
+  @Get('search/:userId')
+  @ApiOperation({ summary: 'Search Gmail emails' })
+  @ApiQuery({ name: 'q', description: 'Gmail search query (e.g., "from:vendor@example.com")' })
+  @ApiQuery({ name: 'maxResults', description: 'Maximum number of results', required: false })
+  @ApiResponse({ status: 200, description: 'Returns search results' })
+  async searchEmails(
+    @Param('userId') userId: string,
+    @Query('q') query: string,
+    @Query('maxResults') maxResults?: string,
+  ) {
+    this.logger.log(`Searching Gmail for user: ${userId}`);
+    this.logger.log(`  Query: ${query}`);
+    
+    const max = maxResults ? parseInt(maxResults) : 10;
+    const messages = await this.gmailService.searchEmails(userId, query, max);
+    
+    return {
+      query,
+      resultCount: messages.length,
+      messages,
+    };
+  }
+}

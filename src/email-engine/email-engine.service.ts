@@ -4,6 +4,7 @@ import { EmailGenerationService, EmailGenerationContext } from './email-generati
 import { GenerateEmailDto } from './dto/generate-email.dto';
 import { RecordReplyDto } from './dto/record-reply.dto';
 import { GenerateTemplateDto } from './dto/generate-template.dto';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class EmailEngineService {
@@ -12,6 +13,7 @@ export class EmailEngineService {
   constructor(
     private prisma: PrismaService,
     private emailGenerationService: EmailGenerationService,
+    private emailService: EmailService,
   ) {}
 
   async generateEmail(generateEmailDto: GenerateEmailDto) {
@@ -537,5 +539,356 @@ export class EmailEngineService {
     return this.prisma.taskEmailTemplate.delete({
       where: { id },
     });
+  }
+
+  // Email Sending Methods
+
+  /**
+   * Personalize and send email to a single vendor
+   */
+  async sendPersonalizedEmail(sendEmailDto: any) {
+    const { taskId, vendorId, template, additionalContext } = sendEmailDto;
+
+    this.logger.log('=== SENDING PERSONALIZED EMAIL ===');
+    this.logger.log(`Task ID: ${taskId}`);
+    this.logger.log(`Vendor ID: ${vendorId}`);
+    this.logger.log('===================================');
+
+    // 1. Fetch task and event information
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        event: true,
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException(`Task with ID ${taskId} not found`);
+    }
+
+    // 2. Fetch vendor information
+    const vendor = await this.prisma.vendor.findUnique({
+      where: { id: vendorId },
+    });
+
+    if (!vendor) {
+      throw new NotFoundException(`Vendor with ID ${vendorId} not found`);
+    }
+
+    // 3. Build context for AI personalization
+    const personalizationContext = {
+      eventName: task.event?.name,
+      eventDate: task.event?.eventDate,
+      startTime: task.event?.startTime,
+      endTime: task.event?.endTime,
+      city: task.event?.city,
+      venue: task.event?.venue,
+      attendeeCount: task.event?.attendeeCount,
+      details: task.event?.details,
+      taskName: task.name,
+      taskType: task.type,
+      budget: task.budget,
+      foodPreferences: task.foodCateringPreferences,
+      vendorName: vendor.name,
+      vendorCategory: vendor.category,
+      vendorCompany: vendor.name,
+      recipientEmail: vendor.email,
+      ...additionalContext,
+    };
+
+    this.logger.log('Personalization context:');
+    this.logger.log(JSON.stringify(personalizationContext, null, 2));
+
+    // 4. Use AI to personalize the template
+    const personalizedEmail = await this.personalizeEmailTemplate(
+      template,
+      personalizationContext,
+    );
+
+    this.logger.log('Personalized email generated:');
+    this.logger.log(`Subject: ${personalizedEmail.subject}`);
+    this.logger.log(`Body length: ${personalizedEmail.body.length} characters`);
+
+    // 5. Save the personalized email to database
+    // First, ensure workflow exists or create it
+    const workflowId = `task-${taskId}-workflow`;
+    const workflow = await this.prisma.emailWorkflow.upsert({
+      where: { id: workflowId },
+      update: {},
+      create: {
+        id: workflowId,
+        name: `${task.name} - Email Campaign`,
+        type: 'venue-scouting',
+        eventId: task.eventId,
+        taskId: task.id,
+        status: 'active',
+      },
+    });
+
+    // Then create the email
+    const savedEmail = await this.prisma.email.create({
+      data: {
+        workflowId: workflow.id,
+        ...(task.eventId && { eventId: task.eventId }),
+        taskId: task.id,
+        recipientType: 'vendor',
+        recipientId: vendor.id,
+        recipientEmail: vendor.email || '',
+        recipientName: vendor.name,
+        vendorId: vendor.id,
+        subject: personalizedEmail.subject,
+        body: personalizedEmail.body,
+        stage: 'initial-inquiry',
+        status: 'draft', // Will be 'sent' after actual sending
+        metadata: {
+          personalizedAt: new Date().toISOString(),
+          originalTemplate: template,
+          personalizationContext,
+        },
+      },
+      include: {
+        vendor: true,
+        task: true,
+        event: true,
+      },
+    });
+
+    this.logger.log(`Email saved to database with ID: ${savedEmail.id}`);
+
+    // 6. Actually send the email via email service
+    this.logger.log('📧 Attempting to send email...');
+    
+    try {
+      const emailResult = await this.emailService.sendEmail({
+        to: vendor.email || '',
+        subject: personalizedEmail.subject,
+        html: personalizedEmail.body,
+      });
+
+      if (emailResult.success) {
+        // Update email status to sent
+        await this.prisma.email.update({
+          where: { id: savedEmail.id },
+          data: {
+            status: 'sent',
+            sentAt: new Date(),
+          },
+        });
+
+        this.logger.log(`✅ Email sent successfully to ${vendor.email}`);
+        
+        return {
+          success: true,
+          email: {
+            ...savedEmail,
+            status: 'sent',
+            sentAt: new Date(),
+          },
+          message: 'Email personalized and sent successfully',
+          emailServiceResult: emailResult,
+        };
+      } else {
+        // Update email status to failed
+        await this.prisma.email.update({
+          where: { id: savedEmail.id },
+          data: {
+            status: 'failed',
+          },
+        });
+
+        this.logger.warn(`⚠️  Email saved but not sent: ${emailResult.error}`);
+        
+        return {
+          success: true,
+          email: {
+            ...savedEmail,
+            status: 'failed',
+          },
+          message: 'Email personalized but sending failed',
+          error: emailResult.error,
+          note: 'Email saved as failed. Configure SMTP settings to enable sending.',
+        };
+      }
+    } catch (error) {
+      this.logger.error('❌ Error sending email:', error);
+      
+      // Update status to failed
+      await this.prisma.email.update({
+        where: { id: savedEmail.id },
+        data: {
+          status: 'failed',
+        },
+      });
+
+      return {
+        success: true,
+        email: {
+          ...savedEmail,
+          status: 'failed',
+        },
+        message: 'Email personalized but sending failed',
+        error: error.message,
+      };
+    }
+  }
+
+  /**
+   * Personalize and send emails to multiple vendors (bulk email)
+   */
+  async sendBulkEmails(sendBulkDto: any) {
+    const { taskId, vendorIds, template, additionalContext } = sendBulkDto;
+
+    this.logger.log('=== SENDING BULK EMAILS ===');
+    this.logger.log(`Task ID: ${taskId}`);
+    this.logger.log(`Number of vendors: ${vendorIds.length}`);
+    this.logger.log('===========================');
+
+    const results: Array<{
+      vendorId: string;
+      success: boolean;
+      emailId: string;
+      recipientEmail: string;
+    }> = [];
+    const errors: Array<{
+      vendorId: string;
+      success: boolean;
+      error: string;
+    }> = [];
+
+    // Process each vendor
+    for (const vendorId of vendorIds) {
+      try {
+        this.logger.log(`Processing vendor: ${vendorId}`);
+        
+        const result = await this.sendPersonalizedEmail({
+          taskId,
+          vendorId,
+          template,
+          additionalContext,
+        });
+
+        results.push({
+          vendorId,
+          success: true,
+          emailId: result.email.id,
+          recipientEmail: result.email.recipientEmail,
+        });
+
+        this.logger.log(`✅ Email created for vendor ${vendorId}`);
+      } catch (error) {
+        this.logger.error(`❌ Failed to create email for vendor ${vendorId}:`, error.message);
+        errors.push({
+          vendorId,
+          success: false,
+          error: error.message,
+        });
+      }
+    }
+
+    this.logger.log('=== BULK EMAIL SUMMARY ===');
+    this.logger.log(`Total vendors: ${vendorIds.length}`);
+    this.logger.log(`Successful: ${results.length}`);
+    this.logger.log(`Failed: ${errors.length}`);
+    this.logger.log('==========================');
+
+    return {
+      success: true,
+      total: vendorIds.length,
+      succeeded: results.length,
+      failed: errors.length,
+      results,
+      errors,
+      message: `Bulk email operation completed: ${results.length} successful, ${errors.length} failed`,
+    };
+  }
+
+  /**
+   * Use AI to personalize an email template with specific context
+   */
+  private async personalizeEmailTemplate(
+    template: { subject: string; body: string; signature?: string },
+    context: Record<string, any>,
+  ): Promise<{ subject: string; body: string }> {
+    this.logger.log('Personalizing email template with AI...');
+
+    // Build the prompt for AI
+    const systemPrompt = `You are an expert email writer. Your task is to personalize an email template by:
+1. Replacing placeholders like {{PLACEHOLDER_NAME}} with actual values from the context
+2. Making the email sound natural and personalized for the specific recipient
+3. Maintaining a professional and friendly tone
+4. Ensuring all important details are included
+5. IMPORTANT: Do NOT include any signature, sign-off, or closing phrases in the body. The signature will be added separately.
+
+Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`;
+
+    const userPrompt = `Please personalize this email template using the provided context.
+
+EMAIL TEMPLATE:
+Subject: ${template.subject}
+Body: ${template.body}
+${template.signature ? `Signature: ${template.signature}` : ''}
+
+CONTEXT:
+${JSON.stringify(context, null, 2)}
+
+INSTRUCTIONS:
+- Replace all placeholders like {{EVENT_NAME}}, {{RECIPIENT_NAME}}, etc. with actual values from the context
+- Make the email sound natural and personalized
+- Keep the professional tone
+- Do NOT include signature or closing in the body
+- Return ONLY the personalized email in the exact format requested`;
+
+    try {
+      // Use the existing email generation service's OpenAI client
+      const personalizedContent = await this.emailGenerationService.personalizeEmail(
+        systemPrompt,
+        userPrompt,
+      );
+
+      return personalizedContent;
+    } catch (error) {
+      this.logger.error('Error personalizing email:', error);
+      
+      // Fallback: Simple placeholder replacement
+      this.logger.log('Falling back to simple placeholder replacement');
+      return this.simplePersonalization(template, context);
+    }
+  }
+
+  /**
+   * Fallback method for simple placeholder replacement
+   */
+  private simplePersonalization(
+    template: { subject: string; body: string; signature?: string },
+    context: Record<string, any>,
+  ): { subject: string; body: string } {
+    let subject = template.subject;
+    let body = template.body;
+
+    // Common placeholder mappings
+    const placeholders = {
+      '{{EVENT_NAME}}': context.eventName || 'the event',
+      '{{EVENT_DATE}}': context.eventDate ? new Date(context.eventDate).toLocaleDateString() : '[DATE]',
+      '{{CITY}}': context.city || '[CITY]',
+      '{{VENUE_NAME}}': context.venue || '[VENUE]',
+      '{{EXPECTED_ATTENDEES}}': context.attendeeCount?.toString() || '[NUMBER]',
+      '{{RECIPIENT_NAME}}': context.vendorName || context.recipientName || '[NAME]',
+      '{{RECIPIENT_COMPANY}}': context.vendorCompany || context.recipientCompany || context.vendorName || '[COMPANY]',
+      '{{SENDER_NAME}}': context.senderName || '[SENDER NAME]',
+      '{{SENDER_COMPANY}}': context.senderCompany || '[SENDER COMPANY]',
+      '{{SENDER_EMAIL}}': context.senderEmail || '[SENDER EMAIL]',
+      '{{SENDER_PHONE}}': context.senderPhone || '[SENDER PHONE]',
+      '{{BUDGET}}': context.budget || '[BUDGET]',
+      '{{START_TIME}}': context.startTime || '[START TIME]',
+      '{{END_TIME}}': context.endTime || '[END TIME]',
+    };
+
+    // Replace all placeholders
+    Object.entries(placeholders).forEach(([placeholder, value]) => {
+      subject = subject.replace(new RegExp(placeholder, 'g'), value);
+      body = body.replace(new RegExp(placeholder, 'g'), value);
+    });
+
+    return { subject, body };
   }
 }

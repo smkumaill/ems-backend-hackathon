@@ -17,6 +17,8 @@ import { GenerateEmailDto } from './dto/generate-email.dto';
 import { SendEmailDto } from './dto/send-email.dto';
 import { RecordReplyDto } from './dto/record-reply.dto';
 import { GenerateTemplateDto } from './dto/generate-template.dto';
+import { SendPersonalizedEmailDto } from './dto/send-personalized-email.dto';
+import { SendBulkEmailsDto } from './dto/send-bulk-emails.dto';
 
 @ApiTags('email-engine')
 @Controller('email-engine')
@@ -181,5 +183,74 @@ export class EmailEngineController {
     this.logger.log('==========================================');
     
     return this.emailEngineService.generateEmailTemplate(generateTemplateDto);
+  }
+
+  // Email sending endpoints
+  @Post('emails/send-personalized')
+  @ApiOperation({ 
+    summary: 'Send personalized email to a single vendor',
+    description: 'Takes a template, personalizes it for a specific vendor using AI, and creates a draft email ready to send'
+  })
+  @ApiResponse({ 
+    status: 201, 
+    description: 'Email personalized and saved successfully',
+    schema: {
+      example: {
+        success: true,
+        email: {
+          id: 'email-uuid',
+          subject: 'Personalized Subject',
+          body: 'Personalized Body',
+          recipientEmail: 'vendor@example.com',
+          status: 'draft'
+        },
+        message: 'Email personalized and saved successfully',
+        note: 'Email sending integration pending - email saved as draft'
+      }
+    }
+  })
+  @ApiResponse({ status: 404, description: 'Task or vendor not found' })
+  sendPersonalizedEmail(@Body() sendPersonalizedEmailDto: SendPersonalizedEmailDto) {
+    this.logger.log('=== SEND PERSONALIZED EMAIL ENDPOINT CALLED ===');
+    this.logger.log('Request body:');
+    this.logger.log(JSON.stringify(sendPersonalizedEmailDto, null, 2));
+    this.logger.log('===============================================');
+    
+    return this.emailEngineService.sendPersonalizedEmail(sendPersonalizedEmailDto);
+  }
+
+  @Post('emails/send-bulk')
+  @ApiOperation({ 
+    summary: 'Send personalized emails to multiple vendors',
+    description: 'Takes a template, personalizes it for each vendor using AI, and creates draft emails ready to send'
+  })
+  @ApiResponse({ 
+    status: 201, 
+    description: 'Bulk emails processed successfully',
+    schema: {
+      example: {
+        success: true,
+        total: 5,
+        succeeded: 4,
+        failed: 1,
+        results: [
+          { vendorId: 'vendor-1', success: true, emailId: 'email-1', recipientEmail: 'vendor1@example.com' }
+        ],
+        errors: [
+          { vendorId: 'vendor-2', success: false, error: 'Vendor not found' }
+        ],
+        message: 'Bulk email operation completed: 4 successful, 1 failed'
+      }
+    }
+  })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  sendBulkEmails(@Body() sendBulkEmailsDto: SendBulkEmailsDto) {
+    this.logger.log('=== SEND BULK EMAILS ENDPOINT CALLED ===');
+    this.logger.log('Request body:');
+    this.logger.log(JSON.stringify(sendBulkEmailsDto, null, 2));
+    this.logger.log(`Number of vendors: ${sendBulkEmailsDto.vendorIds.length}`);
+    this.logger.log('========================================');
+    
+    return this.emailEngineService.sendBulkEmails(sendBulkEmailsDto);
   }
 }

@@ -28,11 +28,14 @@ async function bootstrap() {
     .setTitle('EMS API')
     .setDescription('Event Management System API')
     .setVersion('1.0')
+    .addTag('users')
     .addTag('events')
     .addTag('tasks')
     .addTag('vendors')
     .addTag('attendees')
     .addTag('email-engine')
+    .addTag('gmail')
+    .addTag('Gmail Webhooks')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, document);

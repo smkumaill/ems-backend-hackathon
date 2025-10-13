@@ -1,0 +1,448 @@
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { google, gmail_v1 } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface GmailMessage {
+  id: string;
+  threadId: string;
+  subject: string;
+  from: string;
+  to: string;
+  body: string;
+  snippet: string;
+  date: Date;
+  inReplyTo?: string;
+  references?: string;
+}
+
+export interface SendEmailOptions {
+  to: string;
+  subject: string;
+  body: string;
+  html?: string;
+  threadId?: string; // For replies
+  inReplyTo?: string; // For replies
+  references?: string; // For replies
+}
+
+@Injectable()
+export class GmailService {
+  private readonly logger = new Logger(GmailService.name);
+  private oauth2Client: OAuth2Client;
+
+  constructor(
+    private configService: ConfigService,
+    private prisma: PrismaService,
+  ) {
+    this.initializeOAuth2Client();
+  }
+
+  private initializeOAuth2Client() {
+    const clientId = this.configService.get<string>('GMAIL_CLIENT_ID');
+    const clientSecret = this.configService.get<string>('GMAIL_CLIENT_SECRET');
+    const redirectUri = this.configService.get<string>('GMAIL_REDIRECT_URI');
+
+    if (!clientId || !clientSecret) {
+      this.logger.warn('⚠️  Gmail OAuth2 not configured');
+      this.logger.warn('   Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env');
+      return;
+    }
+
+    this.oauth2Client = new google.auth.OAuth2(
+      clientId,
+      clientSecret,
+      redirectUri,
+    );
+
+    this.logger.log('✅ Gmail OAuth2 client initialized');
+  }
+
+  /**
+   * Generate OAuth2 authorization URL for user to connect their Gmail
+   * @param userId - User ID to be passed as state parameter (required)
+   */
+  getAuthUrl(userId: string): string {
+    if (!this.oauth2Client) {
+      throw new BadRequestException('Gmail OAuth2 not configured');
+    }
+
+    if (!userId) {
+      throw new BadRequestException('userId is required to generate auth URL');
+    }
+
+    const authUrl = this.oauth2Client.generateAuthUrl({
+      access_type: 'offline', // Request refresh token
+      scope: [
+        'https://www.googleapis.com/auth/gmail.send',
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.modify',
+      ],
+      prompt: 'consent', // Force consent screen to get refresh token
+      state: userId, // Pass userId as state to get it back in callback
+    });
+
+    this.logger.log(`Generated OAuth URL for user: ${userId} with state parameter`);
+    return authUrl;
+  }
+
+  /**
+   * Exchange authorization code for tokens and save to user account
+   */
+  async connectGmailAccount(userId: string, authCode: string) {
+    if (!this.oauth2Client) {
+      throw new BadRequestException('Gmail OAuth2 not configured');
+    }
+
+    try {
+      // Exchange code for tokens
+      const { tokens } = await this.oauth2Client.getToken(authCode);
+      
+      this.logger.log('✅ Gmail tokens obtained successfully');
+      this.logger.log(`   Access Token: ${tokens.access_token?.substring(0, 20)}...`);
+      this.logger.log(`   Refresh Token: ${tokens.refresh_token ? 'Present' : 'Missing'}`);
+
+      // Set credentials
+      this.oauth2Client.setCredentials(tokens);
+
+      // Get user's Gmail email address
+      const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+      const profile = await gmail.users.getProfile({ userId: 'me' });
+      const gmailEmail = profile.data.emailAddress;
+
+      this.logger.log(`   Gmail Email: ${gmailEmail}`);
+
+      // Save tokens to database
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          gmailAccessToken: tokens.access_token,
+          gmailRefreshToken: tokens.refresh_token,
+          gmailTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+          gmailEmail: gmailEmail,
+          gmailConnected: true,
+        },
+      });
+
+      this.logger.log('✅ Gmail account connected successfully');
+
+      return {
+        success: true,
+        email: gmailEmail,
+      };
+    } catch (error) {
+      this.logger.error('❌ Failed to connect Gmail account:', error);
+      throw new BadRequestException('Failed to connect Gmail account: ' + error.message);
+    }
+  }
+
+  /**
+   * Disconnect Gmail account
+   */
+  async disconnectGmailAccount(userId: string) {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        gmailAccessToken: null,
+        gmailRefreshToken: null,
+        gmailTokenExpiry: null,
+        gmailEmail: null,
+        gmailConnected: false,
+      },
+    });
+
+    this.logger.log('✅ Gmail account disconnected');
+  }
+
+  /**
+   * Get authenticated Gmail client for a user
+   * Made public so other services (like webhook service) can use it
+   */
+  async getGmailClient(userId: string): Promise<gmail_v1.Gmail> {
+    if (!this.oauth2Client) {
+      throw new BadRequestException('Gmail OAuth2 not configured');
+    }
+
+    // Get user's tokens from database
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || !user.gmailConnected || !user.gmailAccessToken) {
+      throw new BadRequestException('Gmail account not connected');
+    }
+
+    // Check if token needs refresh
+    const now = new Date();
+    if (user.gmailTokenExpiry && user.gmailTokenExpiry < now) {
+      this.logger.log('🔄 Refreshing expired Gmail token...');
+      
+      // Set refresh token
+      this.oauth2Client.setCredentials({
+        refresh_token: user.gmailRefreshToken,
+      });
+
+      // Refresh the access token
+      const { credentials } = await this.oauth2Client.refreshAccessToken();
+      
+      // Update database with new token
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          gmailAccessToken: credentials.access_token,
+          gmailTokenExpiry: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
+        },
+      });
+
+      this.logger.log('✅ Gmail token refreshed successfully');
+    } else {
+      // Set existing credentials
+      this.oauth2Client.setCredentials({
+        access_token: user.gmailAccessToken,
+        refresh_token: user.gmailRefreshToken,
+      });
+    }
+
+    // Create Gmail client
+    return google.gmail({ version: 'v1', auth: this.oauth2Client });
+  }
+
+  /**
+   * Send an email through user's Gmail account
+   */
+  async sendEmail(userId: string, options: SendEmailOptions): Promise<{ 
+    success: boolean; 
+    messageId: string;
+    threadId: string;
+  }> {
+    const gmail = await this.getGmailClient(userId);
+
+    this.logger.log('=== SENDING GMAIL EMAIL ===');
+    this.logger.log(`To: ${options.to}`);
+    this.logger.log(`Subject: ${options.subject}`);
+    this.logger.log(`ThreadId: ${options.threadId || 'New thread'}`);
+
+    try {
+      // Build email message
+      const email = this.createEmailMessage(options);
+      
+      // Send email
+      const response = await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: {
+          raw: email,
+          threadId: options.threadId, // If provided, adds to existing thread
+        },
+      });
+
+      this.logger.log('✅ Gmail email sent successfully');
+      this.logger.log(`   Message ID: ${response.data.id}`);
+      this.logger.log(`   Thread ID: ${response.data.threadId}`);
+
+      return {
+        success: true,
+        messageId: response.data.id || '',
+        threadId: response.data.threadId || '',
+      };
+    } catch (error) {
+      this.logger.error('❌ Failed to send Gmail email:', error);
+      throw new BadRequestException('Failed to send email: ' + error.message);
+    }
+  }
+
+  /**
+   * Create RFC 2822 formatted email message
+   */
+  private createEmailMessage(options: SendEmailOptions): string {
+    const { to, subject, body, html, inReplyTo, references } = options;
+
+    // Build email headers
+    const headers = [
+      `To: ${to}`,
+      `Subject: ${subject}`,
+      'MIME-Version: 1.0',
+    ];
+
+    // Add threading headers for replies
+    if (inReplyTo) {
+      headers.push(`In-Reply-To: ${inReplyTo}`);
+    }
+    if (references) {
+      headers.push(`References: ${references}`);
+    }
+
+    // Add content type based on whether HTML is provided
+    if (html) {
+      headers.push('Content-Type: text/html; charset=utf-8');
+    } else {
+      headers.push('Content-Type: text/plain; charset=utf-8');
+    }
+
+    // Join headers and body
+    const email = headers.join('\r\n') + '\r\n\r\n' + (html || body);
+
+    // Encode in base64url format
+    return Buffer.from(email)
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  }
+
+  /**
+   * Get emails from a thread
+   */
+  async getThread(userId: string, threadId: string): Promise<GmailMessage[]> {
+    const gmail = await this.getGmailClient(userId);
+
+    this.logger.log(`📧 Fetching Gmail thread: ${threadId}`);
+
+    try {
+      const response = await gmail.users.threads.get({
+        userId: 'me',
+        id: threadId,
+        format: 'full',
+      });
+
+      const messages = response.data.messages || [];
+      const parsedMessages: GmailMessage[] = [];
+
+      for (const message of messages) {
+        parsedMessages.push(this.parseMessage(message));
+      }
+
+      this.logger.log(`✅ Retrieved ${parsedMessages.length} messages from thread`);
+
+      return parsedMessages;
+    } catch (error) {
+      this.logger.error('❌ Failed to get Gmail thread:', error);
+      throw new BadRequestException('Failed to get thread: ' + error.message);
+    }
+  }
+
+  /**
+   * Search for emails matching a query
+   */
+  async searchEmails(userId: string, query: string, maxResults: number = 10): Promise<GmailMessage[]> {
+    const gmail = await this.getGmailClient(userId);
+
+    this.logger.log(`🔍 Searching Gmail: ${query}`);
+
+    try {
+      // Search for messages
+      const response = await gmail.users.messages.list({
+        userId: 'me',
+        q: query,
+        maxResults,
+      });
+
+      const messageIds = response.data.messages || [];
+      const messages: GmailMessage[] = [];
+
+      // Fetch full message details
+      for (const messageRef of messageIds) {
+        const messageResponse = await gmail.users.messages.get({
+          userId: 'me',
+          id: messageRef.id || '',
+          format: 'full',
+        });
+
+        messages.push(this.parseMessage(messageResponse.data));
+      }
+
+      this.logger.log(`✅ Found ${messages.length} emails`);
+
+      return messages;
+    } catch (error) {
+      this.logger.error('❌ Failed to search Gmail:', error);
+      throw new BadRequestException('Failed to search emails: ' + error.message);
+    }
+  }
+
+  /**
+   * Parse Gmail API message into our format
+   */
+  private parseMessage(message: gmail_v1.Schema$Message): GmailMessage {
+    const headers = message.payload?.headers || [];
+    
+    const getHeader = (name: string): string => {
+      const header = headers.find(h => h.name?.toLowerCase() === name.toLowerCase());
+      return header?.value || '';
+    };
+
+    // Extract body
+    let body = '';
+    if (message.payload?.body?.data) {
+      body = Buffer.from(message.payload.body.data, 'base64').toString('utf-8');
+    } else if (message.payload?.parts) {
+      // Multi-part message
+      for (const part of message.payload.parts) {
+        if (part.mimeType === 'text/plain' && part.body?.data) {
+          body = Buffer.from(part.body.data, 'base64').toString('utf-8');
+          break;
+        }
+      }
+      // Fallback to HTML if no plain text
+      if (!body) {
+        for (const part of message.payload.parts) {
+          if (part.mimeType === 'text/html' && part.body?.data) {
+            body = Buffer.from(part.body.data, 'base64').toString('utf-8');
+            break;
+          }
+        }
+      }
+    }
+
+    const internalDate = message.internalDate ? parseInt(message.internalDate) : Date.now();
+
+    return {
+      id: message.id || '',
+      threadId: message.threadId || '',
+      subject: getHeader('Subject'),
+      from: getHeader('From'),
+      to: getHeader('To'),
+      body: body,
+      snippet: message.snippet || '',
+      date: new Date(internalDate),
+      inReplyTo: getHeader('In-Reply-To'),
+      references: getHeader('References'),
+    };
+  }
+
+  /**
+   * Check if user has Gmail connected
+   */
+  async isGmailConnected(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { gmailConnected: true },
+    });
+
+    return user?.gmailConnected || false;
+  }
+
+  /**
+   * Get Gmail connection status
+   */
+  async getGmailStatus(userId: string): Promise<{
+    connected: boolean;
+    email?: string;
+    tokenExpiry?: Date;
+  }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        gmailConnected: true,
+        gmailEmail: true,
+        gmailTokenExpiry: true,
+      },
+    });
+
+    return {
+      connected: user?.gmailConnected || false,
+      email: user?.gmailEmail || undefined,
+      tokenExpiry: user?.gmailTokenExpiry || undefined,
+    };
+  }
+}

@@ -8,6 +8,8 @@ import { TasksModule } from './tasks/tasks.module';
 import { VendorsModule } from './vendors/vendors.module';
 import { AttendeesModule } from './attendees/attendees.module';
 import { EmailEngineModule } from './email-engine/email-engine.module';
+import { GmailModule } from './gmail/gmail.module';
+import { UsersModule } from './users/users.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 
 @Module({
@@ -21,6 +23,8 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
     VendorsModule,
     AttendeesModule,
     EmailEngineModule,
+    GmailModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

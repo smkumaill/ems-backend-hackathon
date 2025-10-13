@@ -533,4 +533,59 @@ Details:\n\n`;
 
     return prompt;
   }
+
+  /**
+   * Personalize an email template using AI
+   */
+  async personalizeEmail(
+    systemPrompt: string,
+    userPrompt: string,
+  ): Promise<{ subject: string; body: string }> {
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'personalized_email',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                subject: {
+                  type: 'string',
+                  description: 'The personalized email subject',
+                },
+                body: {
+                  type: 'string',
+                  description: 'The personalized email body (no signature)',
+                },
+              },
+              required: ['subject', 'body'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      const content = completion.choices[0]?.message?.content;
+      if (!content) {
+        throw new Error('No content received from OpenAI');
+      }
+
+      const parsed = JSON.parse(content);
+      this.logger.log('AI personalization successful');
+      return {
+        subject: parsed.subject,
+        body: parsed.body,
+      };
+    } catch (error) {
+      this.logger.error('Error in AI personalization:', error);
+      throw error;
+    }
+  }
 }
