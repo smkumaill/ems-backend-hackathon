@@ -10,6 +10,7 @@ import { AttendeesModule } from './attendees/attendees.module';
 import { EmailEngineModule } from './email-engine/email-engine.module';
 import { GmailModule } from './gmail/gmail.module';
 import { UsersModule } from './users/users.module';
+import { EmailsModule } from './emails/emails.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 
 @Module({
@@ -25,6 +26,7 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
     EmailEngineModule,
     GmailModule,
     UsersModule,
+    EmailsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

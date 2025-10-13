@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { gmail_v1, google } from 'googleapis';
 import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from './gmail.service';
+import { EmailGenerationService } from '../email-engine/email-generation.service';
 
 /**
  * Gmail Webhook Service
@@ -20,6 +21,7 @@ export class GmailWebhookService {
     private configService: ConfigService,
     private prisma: PrismaService,
     private gmailService: GmailService,
+    private emailGenerationService: EmailGenerationService,
   ) {
     this.topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
   }
@@ -143,7 +145,17 @@ export class GmailWebhookService {
       const startHistoryId = user?.gmailHistoryId;
 
       if (!startHistoryId) {
-        this.logger.warn(`No history ID found for user ${userId}, skipping history processing`);
+        this.logger.log(`ℹ️  No previous history ID found for user ${userId}`);
+        this.logger.log(`   Setting initial history ID to: ${newHistoryId}`);
+        
+        // Just update the history ID and wait for the next notification
+        // This avoids fetching old messages on first setup
+        await this.prisma.user.update({
+          where: { id: userId },
+          data: { gmailHistoryId: String(newHistoryId) },
+        });
+        
+        this.logger.log(`✅ History ID initialized. Will process messages from next notification.`);
         return;
       }
 
@@ -151,19 +163,28 @@ export class GmailWebhookService {
       const response = await gmail.users.history.list({
         userId: 'me',
         startHistoryId: startHistoryId,
-        historyTypes: ['messageAdded', 'labelAdded'],
+        historyTypes: ['messageAdded'],
       });
 
       const { history } = response.data;
 
       if (!history || history.length === 0) {
         this.logger.log('No new messages in history');
+        
+        // Update history ID even if no messages
+        await this.prisma.user.update({
+          where: { id: userId },
+          data: { gmailHistoryId: String(newHistoryId) },
+        });
         return;
       }
+
+      this.logger.log(`📬 Found ${history.length} history record(s)`);
 
       // Process each history record
       for (const record of history) {
         if (record.messagesAdded) {
+          this.logger.log(`   Processing ${record.messagesAdded.length} new message(s)`);
           for (const added of record.messagesAdded) {
             if (added.message) {
               await this.handleNewMessage(userId, added.message);
@@ -197,6 +218,18 @@ export class GmailWebhookService {
       this.logger.log(`   Message ID: ${id}`);
       this.logger.log(`   Thread ID: ${threadId}`);
 
+      // Check if this thread exists in our emails table
+      const existingEmail = await this.prisma.email.findFirst({
+        where: { gmailThreadId: threadId },
+      });
+
+      if (!existingEmail) {
+        this.logger.log(`⏭️  Thread ${threadId} not found in emails table - skipping`);
+        return;
+      }
+
+      this.logger.log(`✅ Thread ${threadId} found in emails table - processing message`);
+
       // Get full message details
       const gmail = await this.gmailService.getGmailClient(userId);
       const fullMessage = await gmail.users.messages.get({
@@ -210,6 +243,20 @@ export class GmailWebhookService {
       this.logger.log(`   From: ${parsedMessage.from}`);
       this.logger.log(`   Subject: ${parsedMessage.subject}`);
       this.logger.log(`   Snippet: ${parsedMessage.snippet}`);
+
+      // Get user's Gmail email to check if they sent this message
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { gmailEmail: true },
+      });
+
+      // Check if this message is from the user themselves (skip if so)
+      if (user?.gmailEmail && parsedMessage.from.includes(user.gmailEmail)) {
+        this.logger.log(`⏭️  Message is from user (${user.gmailEmail}) - skipping reply generation`);
+        return;
+      }
+
+      this.logger.log(`✅ Message is from external party - processing as reply`);
 
       // 🎯 YOUR CUSTOM LOGIC HERE
       await this.executeCustomHandler(userId, parsedMessage);
@@ -226,14 +273,13 @@ export class GmailWebhookService {
   private async executeCustomHandler(userId: string, message: any): Promise<void> {
     this.logger.log('🎯 Executing custom handler for new email');
 
-    // Example 1: Check if it's a reply to an existing email
-    if (message.inReplyTo) {
-      await this.handleEmailReply(userId, message);
-    }
+    // Since we already filtered for threads that exist in our database,
+    // any message here is a reply to an email we sent
+    await this.handleEmailReply(userId, message);
 
     // Example 2: Check if it's from a specific vendor
     const vendor = await this.prisma.vendor.findFirst({
-      where: { email: message.from },
+      where: { email: { contains: message.from } },
     });
 
     if (vendor) {
@@ -263,7 +309,7 @@ export class GmailWebhookService {
       });
 
       if (originalEmail) {
-        // Update email status to 'replied'
+        // Update original email status to 'replied'
         await this.prisma.email.update({
           where: { id: originalEmail.id },
           data: { 
@@ -274,6 +320,42 @@ export class GmailWebhookService {
 
         this.logger.log(`✅ Updated email ${originalEmail.id} status to 'replied'`);
 
+        // Save the reply to the database as a new email record
+        const replyEmail = await this.prisma.email.create({
+          data: {
+            workflowId: originalEmail.workflowId,
+            eventId: originalEmail.eventId,
+            taskId: originalEmail.taskId,
+            recipientType: originalEmail.recipientType,
+            recipientId: originalEmail.recipientId,
+            recipientEmail: message.from, // The person who replied
+            recipientName: this.extractNameFromEmail(message.from),
+            vendorId: originalEmail.vendorId,
+            attendeeId: originalEmail.attendeeId,
+            subject: message.subject,
+            body: message.body,
+            stage: originalEmail.stage,
+            status: 'replied', // This is a received reply
+            gmailMessageId: message.id,
+            gmailThreadId: message.threadId,
+            sentAt: message.date,
+            repliedAt: message.date,
+            parentEmailId: originalEmail.id, // Link to the original email
+            metadata: {
+              isReply: true,
+              inReplyTo: message.inReplyTo,
+              references: message.references,
+            },
+          },
+        });
+
+        this.logger.log(`✅ Saved reply email to database with ID: ${replyEmail.id}`);
+        this.logger.log(`   Parent Email ID: ${originalEmail.id}`);
+        this.logger.log(`   From: ${message.from}`);
+
+        // Generate AI response using full conversation history
+        await this.generateResponseForReply(userId, message, originalEmail, replyEmail.id);
+
         // Update task if email was associated with a task
         if (originalEmail.taskId) {
           await this.handleTaskEmailReply(originalEmail.taskId, message);
@@ -281,6 +363,123 @@ export class GmailWebhookService {
       }
     } catch (error) {
       this.logger.error('Error handling email reply:', error.message);
+    }
+  }
+
+  /**
+   * Generate AI response for received email reply
+   */
+  private async generateResponseForReply(userId: string, receivedMessage: any, originalEmail: any, replyEmailId: string): Promise<void> {
+    this.logger.log('🤖 Generating AI response for email reply');
+
+    try {
+      // Fetch all emails in this thread from database
+      const threadEmails = await this.prisma.email.findMany({
+        where: { gmailThreadId: receivedMessage.threadId },
+        orderBy: { sentAt: 'asc' },
+        include: {
+          event: true,
+          task: true,
+        },
+      });
+
+      this.logger.log(`📧 Found ${threadEmails.length} emails in thread history`);
+
+      // Build conversation history for AI context
+      const conversationHistory = threadEmails.map(email => ({
+        subject: email.subject,
+        body: email.body,
+        from: email.recipientEmail,
+        sentAt: email.sentAt || new Date(),
+      }));
+
+      // Get event/task context if available
+      const event = threadEmails[0]?.event;
+      const task = threadEmails[0]?.task;
+
+      const context = {
+        eventName: event?.name,
+        eventDate: event?.eventDate,
+        startTime: event?.startTime || undefined,
+        endTime: event?.endTime || undefined,
+        city: event?.city || undefined,
+        venue: event?.venue || undefined,
+        attendeeCount: event?.attendeeCount || undefined,
+        details: event?.details || undefined,
+        taskName: task?.name,
+        taskType: task?.type || undefined,
+        budget: task?.budget || undefined,
+        stage: originalEmail.stage,
+      };
+
+      // Generate AI response
+      const generatedResponse = await this.emailGenerationService.generateEmailReply(
+        {
+          subject: receivedMessage.subject,
+          body: receivedMessage.body,
+          from: receivedMessage.from,
+        },
+        conversationHistory,
+        context,
+      );
+
+      this.logger.log('🎉 AI RESPONSE GENERATED:');
+      this.logger.log('========================');
+      this.logger.log(`Subject: ${generatedResponse.subject}`);
+      this.logger.log(`Tone: ${generatedResponse.tone}`);
+      this.logger.log('---');
+      this.logger.log('Body:');
+      this.logger.log(generatedResponse.body);
+      this.logger.log('---');
+      this.logger.log('Signature:');
+      this.logger.log(generatedResponse.signature);
+      this.logger.log('========================');
+
+      if (generatedResponse.suggestions && generatedResponse.suggestions.length > 0) {
+        this.logger.log('💡 Suggestions:');
+        generatedResponse.suggestions.forEach((suggestion, index) => {
+          this.logger.log(`   ${index + 1}. ${suggestion}`);
+        });
+      }
+
+      // Save the generated response as a draft in the database
+      const fullEmailBody = `${generatedResponse.body}\n\n${generatedResponse.signature}`;
+      
+      const draftEmail = await this.prisma.email.create({
+        data: {
+          workflowId: originalEmail.workflowId,
+          eventId: originalEmail.eventId,
+          taskId: originalEmail.taskId,
+          recipientType: originalEmail.recipientType,
+          recipientId: originalEmail.recipientId,
+          recipientEmail: receivedMessage.from, // Reply to the sender
+          recipientName: this.extractNameFromEmail(receivedMessage.from),
+          vendorId: originalEmail.vendorId,
+          attendeeId: originalEmail.attendeeId,
+          subject: generatedResponse.subject,
+          body: fullEmailBody,
+          stage: originalEmail.stage,
+          status: 'draft', // Save as draft for user approval
+          gmailThreadId: receivedMessage.threadId, // Same thread
+          parentEmailId: replyEmailId, // Link to the received reply
+          metadata: {
+            isAiGenerated: true,
+            tone: generatedResponse.tone,
+            suggestions: generatedResponse.suggestions,
+            generatedAt: new Date(),
+            needsApproval: true,
+          },
+        },
+      });
+
+      this.logger.log('✅ AI-generated response saved as draft');
+      this.logger.log(`   Draft Email ID: ${draftEmail.id}`);
+      this.logger.log(`   Status: ${draftEmail.status}`);
+      this.logger.log('   User can review and approve to send');
+
+    } catch (error) {
+      this.logger.error('❌ Error generating AI response:', error.message);
+      // Don't throw - we don't want to fail the webhook if AI generation fails
     }
   }
 
@@ -367,17 +566,56 @@ export class GmailWebhookService {
       return header?.value || '';
     };
 
+    // Extract body
+    let body = '';
+    if (message.payload?.body?.data) {
+      body = Buffer.from(message.payload.body.data, 'base64').toString('utf-8');
+    } else if (message.payload?.parts) {
+      // Multi-part message
+      for (const part of message.payload.parts) {
+        if (part.mimeType === 'text/plain' && part.body?.data) {
+          body = Buffer.from(part.body.data, 'base64').toString('utf-8');
+          break;
+        }
+      }
+      // Fallback to HTML if no plain text
+      if (!body) {
+        for (const part of message.payload.parts) {
+          if (part.mimeType === 'text/html' && part.body?.data) {
+            body = Buffer.from(part.body.data, 'base64').toString('utf-8');
+            break;
+          }
+        }
+      }
+    }
+
+    const dateHeader = getHeader('Date');
+    const date = dateHeader ? new Date(dateHeader) : new Date();
+
     return {
       id: message.id,
       threadId: message.threadId,
       subject: getHeader('Subject'),
       from: getHeader('From'),
       to: getHeader('To'),
-      date: new Date(getHeader('Date')),
+      date: date,
+      body: body,
       snippet: message.snippet || '',
       inReplyTo: getHeader('In-Reply-To'),
       references: getHeader('References'),
     };
+  }
+
+  /**
+   * Extract name from email address (e.g., "John Doe <john@example.com>" -> "John Doe")
+   */
+  private extractNameFromEmail(emailString: string): string | null {
+    const match = emailString.match(/^([^<]+)<(.+)>$/);
+    if (match) {
+      return match[1].trim();
+    }
+    // If no name found, return null
+    return null;
   }
 
   /**

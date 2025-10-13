@@ -588,4 +588,101 @@ Details:\n\n`;
       throw error;
     }
   }
+
+  /**
+   * Generate a reply to a received email using conversation context
+   */
+  async generateEmailReply(
+    receivedEmail: {
+      subject: string;
+      body: string;
+      from: string;
+    },
+    conversationHistory: Array<{
+      subject: string;
+      body: string;
+      from: string;
+      sentAt: Date;
+    }>,
+    context?: Partial<EmailGenerationContext>,
+  ): Promise<GeneratedEmail> {
+    const systemPrompt = `You are a professional event coordinator writing a reply to an email. 
+Be professional, address the points raised in their email, and provide clear, helpful responses.
+Consider the full conversation history to maintain context and continuity.
+IMPORTANT: 
+- Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
+- Use simple line breaks and spacing for readability.`;
+
+    const userPrompt = this.buildReplyPrompt(receivedEmail, conversationHistory, context);
+
+    this.logger.log('=== GENERATING EMAIL REPLY ===');
+    this.logger.log('--- SYSTEM PROMPT ---');
+    this.logger.log(systemPrompt);
+    this.logger.log('--- USER PROMPT ---');
+    this.logger.log(userPrompt);
+    this.logger.log('==============================');
+
+    return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+  }
+
+  private buildReplyPrompt(
+    receivedEmail: {
+      subject: string;
+      body: string;
+      from: string;
+    },
+    conversationHistory: Array<{
+      subject: string;
+      body: string;
+      from: string;
+      sentAt: Date;
+    }>,
+    context?: Partial<EmailGenerationContext>,
+  ): string {
+    let prompt = '=== CONVERSATION HISTORY (oldest to newest) ===\n\n';
+
+    // Add conversation history
+    conversationHistory.forEach((email, index) => {
+      prompt += `Email ${index + 1} (${email.sentAt.toLocaleDateString()}):\n`;
+      prompt += `From: ${email.from}\n`;
+      prompt += `Subject: ${email.subject}\n`;
+      prompt += `Body:\n${email.body}\n\n`;
+      prompt += '---\n\n';
+    });
+
+    // Add the email we're replying to
+    prompt += '=== EMAIL TO REPLY TO ===\n\n';
+    prompt += `From: ${receivedEmail.from}\n`;
+    prompt += `Subject: ${receivedEmail.subject}\n`;
+    prompt += `Body:\n${receivedEmail.body}\n\n`;
+
+    // Add event context if available
+    if (context) {
+      prompt += '=== EVENT CONTEXT ===\n\n';
+      if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
+      if (context.eventDate) prompt += `Event Date: ${context.eventDate.toLocaleDateString()}\n`;
+      if (context.startTime) prompt += `Start Time: ${context.startTime}\n`;
+      if (context.endTime) prompt += `End Time: ${context.endTime}\n`;
+      if (context.city) prompt += `City: ${context.city}\n`;
+      if (context.venue) prompt += `Venue: ${context.venue}\n`;
+      if (context.attendeeCount) prompt += `Expected Attendees: ${context.attendeeCount}\n`;
+      if (context.taskName) prompt += `Task: ${context.taskName}\n`;
+      if (context.taskType) prompt += `Task Type: ${context.taskType}\n`;
+      if (context.budget) prompt += `Budget: ${context.budget}\n`;
+      if (context.details) prompt += `Additional Details: ${context.details}\n`;
+      prompt += '\n';
+    }
+
+    prompt += '=== YOUR TASK ===\n\n';
+    prompt += 'Write a professional reply that:\n';
+    prompt += '1. Acknowledges their email and thanks them for responding\n';
+    prompt += '2. Addresses all points they raised\n';
+    prompt += '3. Provides clear, helpful answers\n';
+    prompt += '4. Asks any follow-up questions if needed\n';
+    prompt += '5. Maintains the professional tone of the conversation\n';
+    prompt += '6. Shows enthusiasm about working together\n';
+
+    return prompt;
+  }
 }

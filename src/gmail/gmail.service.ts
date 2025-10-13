@@ -25,6 +25,18 @@ export interface SendEmailOptions {
   threadId?: string; // For replies
   inReplyTo?: string; // For replies
   references?: string; // For replies
+  // Database fields for storing the email
+  workflowId?: string;
+  eventId?: string;
+  taskId?: string;
+  recipientType?: string; // vendor, attendee
+  recipientId?: string;
+  recipientName?: string;
+  vendorId?: string;
+  attendeeId?: string;
+  stage?: string; // initial-inquiry, follow-up, negotiation, final-confirmation
+  metadata?: any;
+  parentEmailId?: string;
 }
 
 @Injectable()
@@ -215,6 +227,7 @@ export class GmailService {
     success: boolean; 
     messageId: string;
     threadId: string;
+    emailId?: string;
   }> {
     const gmail = await this.getGmailClient(userId);
 
@@ -240,15 +253,70 @@ export class GmailService {
       this.logger.log(`   Message ID: ${response.data.id}`);
       this.logger.log(`   Thread ID: ${response.data.threadId}`);
 
+      // Save email to database - create workflow if not provided
+      let savedEmail;
+      let workflowId = options.workflowId;
+      
+      // Auto-create workflow if not provided
+      if (!workflowId) {
+        const workflow = await this.prisma.emailWorkflow.create({
+          data: {
+            name: `Email to ${options.to}`,
+            type: 'general',
+            status: 'active',
+            eventId: options.eventId,
+            taskId: options.taskId,
+          },
+        });
+        workflowId = workflow.id;
+        this.logger.log(`✅ Auto-created workflow with ID: ${workflowId}`);
+      }
+      
+      savedEmail = await this.saveEmailToDatabase(
+        { ...options, workflowId }, 
+        response.data.id || '', 
+        response.data.threadId || ''
+      );
+      this.logger.log(`✅ Email saved to database with ID: ${savedEmail.id}`)
+
       return {
         success: true,
         messageId: response.data.id || '',
         threadId: response.data.threadId || '',
+        emailId: savedEmail?.id,
       };
     } catch (error) {
       this.logger.error('❌ Failed to send Gmail email:', error);
       throw new BadRequestException('Failed to send email: ' + error.message);
     }
+  }
+
+  /**
+   * Save sent email to database
+   */
+  private async saveEmailToDatabase(options: SendEmailOptions, gmailMessageId: string, gmailThreadId: string) {
+    return await this.prisma.email.create({
+      data: {
+        workflowId: options.workflowId!,
+        eventId: options.eventId,
+        taskId: options.taskId,
+        recipientType: options.recipientType || 'vendor',
+        recipientId: options.recipientId,
+        recipientEmail: options.to,
+        recipientName: options.recipientName,
+        vendorId: options.vendorId,
+        attendeeId: options.attendeeId,
+        subject: options.subject,
+        body: options.html || options.body,
+        stage: options.stage || 'initial-inquiry',
+        status: 'sent',
+        gmailMessageId: gmailMessageId,
+        gmailThreadId: gmailThreadId,
+        sentAt: new Date(),
+        metadata: options.metadata,
+        parentEmailId: options.parentEmailId,
+      },
+    });
   }
 
   /**

@@ -135,8 +135,8 @@ export class GmailController {
     return this.gmailService.getGmailStatus(userId);
   }
 
-  /**
-   * Send email through Gmail
+    /**
+   * Send email through user's Gmail account
    */
   @Post('send')
   @ApiOperation({ summary: 'Send email through Gmail' })
@@ -150,6 +150,18 @@ export class GmailController {
     @Body('threadId') threadId?: string,
     @Body('inReplyTo') inReplyTo?: string,
     @Body('references') references?: string,
+    // Optional database tracking fields
+    @Body('workflowId') workflowId?: string,
+    @Body('eventId') eventId?: string,
+    @Body('taskId') taskId?: string,
+    @Body('recipientType') recipientType?: string,
+    @Body('recipientId') recipientId?: string,
+    @Body('recipientName') recipientName?: string,
+    @Body('vendorId') vendorId?: string,
+    @Body('attendeeId') attendeeId?: string,
+    @Body('stage') stage?: string,
+    @Body('metadata') metadata?: any,
+    @Body('parentEmailId') parentEmailId?: string,
   ) {
     this.logger.log(`Sending Gmail email from user: ${userId}`);
     this.logger.log(`  To: ${to}`);
@@ -163,6 +175,17 @@ export class GmailController {
       threadId,
       inReplyTo,
       references,
+      workflowId,
+      eventId,
+      taskId,
+      recipientType,
+      recipientId,
+      recipientName,
+      vendorId,
+      attendeeId,
+      stage,
+      metadata,
+      parentEmailId,
     });
     
     return {

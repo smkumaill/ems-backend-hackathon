@@ -5,10 +5,11 @@ import { GmailController } from './gmail.controller';
 import { GmailWebhookService } from './gmail-webhook.service';
 import { GmailWebhookController } from './gmail-webhook.controller';
 import { PrismaModule } from '../prisma/prisma.module';
+import { EmailGenerationService } from '../email-engine/email-generation.service';
 
 @Module({
   imports: [ConfigModule, PrismaModule],
-  providers: [GmailService, GmailWebhookService],
+  providers: [GmailService, GmailWebhookService, EmailGenerationService],
   controllers: [GmailController, GmailWebhookController],
   exports: [GmailService, GmailWebhookService],
 })
