@@ -45,9 +45,9 @@ export class CreateTaskDto {
   @IsUUID()
   eventId: string;
 
-  @ApiPropertyOptional({ description: 'Vendor IDs', type: [String] })
+  @ApiPropertyOptional({ description: 'Contact IDs', type: [String] })
   @IsArray()
   @IsUUID('4', { each: true })
   @IsOptional()
-  vendorIds?: string[];
+  contactIds?: string[];
 }

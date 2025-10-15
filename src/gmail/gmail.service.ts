@@ -29,10 +29,10 @@ export interface SendEmailOptions {
   workflowId?: string;
   eventId?: string;
   taskId?: string;
-  recipientType?: string; // vendor, attendee
+  recipientType?: string; // contact, attendee
   recipientId?: string;
   recipientName?: string;
-  vendorId?: string;
+  contactId?: string;
   attendeeId?: string;
   stage?: string; // initial-inquiry, follow-up, negotiation, final-confirmation
   metadata?: any;
@@ -300,11 +300,11 @@ export class GmailService {
         workflowId: options.workflowId!,
         eventId: options.eventId,
         taskId: options.taskId,
-        recipientType: options.recipientType || 'vendor',
+        recipientType: options.recipientType || 'contact',
         recipientId: options.recipientId,
         recipientEmail: options.to,
         recipientName: options.recipientName,
-        vendorId: options.vendorId,
+        contactId: options.contactId,
         attendeeId: options.attendeeId,
         subject: options.subject,
         body: options.html || options.body,

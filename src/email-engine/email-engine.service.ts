@@ -38,8 +38,8 @@ export class EmailEngineService {
 
     // Get recipient details
     let recipient: any;
-    if (recipientType === 'vendor') {
-      recipient = await this.prisma.vendor.findUnique({
+    if (recipientType === 'contact') {
+      recipient = await this.prisma.contact.findUnique({
         where: { id: recipientId },
       });
     } else if (recipientType === 'attendee') {
@@ -66,9 +66,9 @@ export class EmailEngineService {
         include: {
           tasks: {
             include: {
-              taskVendors: {
+              taskContacts: {
                 include: {
-                  vendor: true,
+                  contact: true,
                 },
               },
             },
@@ -82,9 +82,9 @@ export class EmailEngineService {
         where: { id: targetTaskId },
         include: {
           event: true,
-          taskVendors: {
+          taskContacts: {
             include: {
-              vendor: true,
+              contact: true,
             },
           },
         },
@@ -142,7 +142,7 @@ export class EmailEngineService {
         recipientEmail: recipient.email,
         recipientName: recipient.name,
         // NEW: Direct foreign key relations
-        vendorId: recipientType === 'vendor' ? recipientId : null,
+        contactId: recipientType === 'contact' ? recipientId : null,
         attendeeId: recipientType === 'attendee' ? recipientId : null,
         subject: generatedEmail.subject,
         body: generatedEmail.body,
@@ -161,7 +161,7 @@ export class EmailEngineService {
         workflow: true,
         event: true,              // Include event data
         task: true,               // Include task data
-        vendor: true,             // Include vendor data
+        contact: true,            // Include contact data
         attendee: true,           // Include attendee data
         parentEmail: true,
       },
@@ -544,14 +544,14 @@ export class EmailEngineService {
   // Email Sending Methods
 
   /**
-   * Personalize and send email to a single vendor
+   * Personalize and send email to a single contact
    */
   async sendPersonalizedEmail(sendEmailDto: any) {
-    const { taskId, vendorId, template, additionalContext } = sendEmailDto;
+    const { taskId, contactId, template, additionalContext } = sendEmailDto;
 
     this.logger.log('=== SENDING PERSONALIZED EMAIL ===');
     this.logger.log(`Task ID: ${taskId}`);
-    this.logger.log(`Vendor ID: ${vendorId}`);
+    this.logger.log(`Contact ID: ${contactId}`);
     this.logger.log('===================================');
 
     // 1. Fetch task and event information
@@ -566,13 +566,13 @@ export class EmailEngineService {
       throw new NotFoundException(`Task with ID ${taskId} not found`);
     }
 
-    // 2. Fetch vendor information
-    const vendor = await this.prisma.vendor.findUnique({
-      where: { id: vendorId },
+    // 2. Fetch contact information
+    const contact = await this.prisma.contact.findUnique({
+      where: { id: contactId },
     });
 
-    if (!vendor) {
-      throw new NotFoundException(`Vendor with ID ${vendorId} not found`);
+    if (!contact) {
+      throw new NotFoundException(`Contact with ID ${contactId} not found`);
     }
 
     // 3. Build context for AI personalization
@@ -589,10 +589,10 @@ export class EmailEngineService {
       taskType: task.type,
       budget: task.budget,
       foodPreferences: task.foodCateringPreferences,
-      vendorName: vendor.name,
-      vendorCategory: vendor.category,
-      vendorCompany: vendor.name,
-      recipientEmail: vendor.email,
+      contactName: contact.name,
+      contactCategory: contact.category,
+      contactCompany: contact.name,
+      recipientEmail: contact.email,
       ...additionalContext,
     };
 
@@ -631,11 +631,11 @@ export class EmailEngineService {
         workflowId: workflow.id,
         ...(task.eventId && { eventId: task.eventId }),
         taskId: task.id,
-        recipientType: 'vendor',
-        recipientId: vendor.id,
-        recipientEmail: vendor.email || '',
-        recipientName: vendor.name,
-        vendorId: vendor.id,
+        recipientType: 'contact',
+        recipientId: contact.id,
+        recipientEmail: contact.email || '',
+        recipientName: contact.name,
+        contactId: contact.id,
         subject: personalizedEmail.subject,
         body: personalizedEmail.body,
         stage: 'initial-inquiry',
@@ -647,7 +647,7 @@ export class EmailEngineService {
         },
       },
       include: {
-        vendor: true,
+        contact: true,
         task: true,
         event: true,
       },
@@ -660,7 +660,7 @@ export class EmailEngineService {
     
     try {
       const emailResult = await this.emailService.sendEmail({
-        to: vendor.email || '',
+        to: contact.email || '',
         subject: personalizedEmail.subject,
         html: personalizedEmail.body,
       });
@@ -675,7 +675,7 @@ export class EmailEngineService {
           },
         });
 
-        this.logger.log(`✅ Email sent successfully to ${vendor.email}`);
+        this.logger.log(`✅ Email sent successfully to ${contact.email}`);
         
         return {
           success: true,
@@ -733,52 +733,52 @@ export class EmailEngineService {
   }
 
   /**
-   * Personalize and send emails to multiple vendors (bulk email)
+   * Personalize and send emails to multiple contacts (bulk email)
    */
   async sendBulkEmails(sendBulkDto: any) {
-    const { taskId, vendorIds, template, additionalContext } = sendBulkDto;
+    const { taskId, contactIds, template, additionalContext } = sendBulkDto;
 
     this.logger.log('=== SENDING BULK EMAILS ===');
     this.logger.log(`Task ID: ${taskId}`);
-    this.logger.log(`Number of vendors: ${vendorIds.length}`);
+    this.logger.log(`Number of contacts: ${contactIds.length}`);
     this.logger.log('===========================');
 
     const results: Array<{
-      vendorId: string;
+      contactId: string;
       success: boolean;
       emailId: string;
       recipientEmail: string;
     }> = [];
     const errors: Array<{
-      vendorId: string;
+      contactId: string;
       success: boolean;
       error: string;
     }> = [];
 
-    // Process each vendor
-    for (const vendorId of vendorIds) {
+    // Process each contact
+    for (const contactId of contactIds) {
       try {
-        this.logger.log(`Processing vendor: ${vendorId}`);
+        this.logger.log(`Processing contact: ${contactId}`);
         
         const result = await this.sendPersonalizedEmail({
           taskId,
-          vendorId,
+          contactId,
           template,
           additionalContext,
         });
 
         results.push({
-          vendorId,
+          contactId,
           success: true,
           emailId: result.email.id,
           recipientEmail: result.email.recipientEmail,
         });
 
-        this.logger.log(`✅ Email created for vendor ${vendorId}`);
+        this.logger.log(`✅ Email created for contact ${contactId}`);
       } catch (error) {
-        this.logger.error(`❌ Failed to create email for vendor ${vendorId}:`, error.message);
+        this.logger.error(`❌ Failed to create email for contact ${contactId}:`, error.message);
         errors.push({
-          vendorId,
+          contactId,
           success: false,
           error: error.message,
         });
@@ -786,14 +786,14 @@ export class EmailEngineService {
     }
 
     this.logger.log('=== BULK EMAIL SUMMARY ===');
-    this.logger.log(`Total vendors: ${vendorIds.length}`);
+    this.logger.log(`Total contacts: ${contactIds.length}`);
     this.logger.log(`Successful: ${results.length}`);
     this.logger.log(`Failed: ${errors.length}`);
     this.logger.log('==========================');
 
     return {
       success: true,
-      total: vendorIds.length,
+      total: contactIds.length,
       succeeded: results.length,
       failed: errors.length,
       results,

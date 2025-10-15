@@ -21,10 +21,10 @@ export class TasksService {
     this.logger.log(`- additionalDetails: ${createTaskDto.additionalDetails || 'not provided'}`);
     this.logger.log(`- emailTemplate: ${createTaskDto.emailTemplate ? `YES (${createTaskDto.emailTemplate.length} characters)` : 'not provided'}`);
     this.logger.log(`- eventId: ${createTaskDto.eventId}`);
-    this.logger.log(`- vendorIds: ${createTaskDto.vendorIds ? `[${createTaskDto.vendorIds.join(', ')}]` : 'not provided'}`);
+    this.logger.log(`- contactIds: ${createTaskDto.contactIds ? `[${createTaskDto.contactIds.join(', ')}]` : 'not provided'}`);
     this.logger.log('===================================');
 
-    const { vendorIds, ...taskData } = createTaskDto;
+    const { contactIds, ...taskData } = createTaskDto;
 
     return this.prisma.task.create({
       data: {
@@ -32,19 +32,19 @@ export class TasksService {
         ...(taskData.decisionDate && {
           decisionDate: new Date(taskData.decisionDate),
         }),
-        ...(vendorIds && vendorIds.length > 0 && {
-          taskVendors: {
-            create: vendorIds.map((vendorId) => ({
-              vendor: { connect: { id: vendorId } },
+        ...(contactIds && contactIds.length > 0 && {
+          taskContacts: {
+            create: contactIds.map((contactId) => ({
+              contact: { connect: { id: contactId } },
             })),
           },
         }),
       },
       include: {
         subtasks: true,
-        taskVendors: {
+        taskContacts: {
           include: {
-            vendor: true,
+            contact: true,
           },
         },
       },
@@ -56,9 +56,9 @@ export class TasksService {
       include: {
         subtasks: true,
         event: true,
-        taskVendors: {
+        taskContacts: {
           include: {
-            vendor: true,
+            contact: true,
           },
         },
       },
@@ -74,9 +74,9 @@ export class TasksService {
       include: {
         subtasks: true,
         event: true,
-        taskVendors: {
+        taskContacts: {
           include: {
-            vendor: true,
+            contact: true,
           },
         },
       },
@@ -99,21 +99,21 @@ export class TasksService {
       throw new NotFoundException(`Task with ID ${id} not found`);
     }
 
-    const { vendorIds, emailTemplate, ...taskData } = updateTaskDto;
+    const { contactIds, emailTemplate, ...taskData } = updateTaskDto;
 
-    // If vendorIds are provided, update the relations
-    if (vendorIds !== undefined) {
+    // If contactIds are provided, update the relations
+    if (contactIds !== undefined) {
       // Delete existing relations
-      await this.prisma.taskVendor.deleteMany({
+      await this.prisma.taskContact.deleteMany({
         where: { taskId: id },
       });
 
       // Create new relations
-      if (vendorIds.length > 0) {
-        await this.prisma.taskVendor.createMany({
-          data: vendorIds.map((vendorId) => ({
+      if (contactIds.length > 0) {
+        await this.prisma.taskContact.createMany({
+          data: contactIds.map((contactId) => ({
             taskId: id,
-            vendorId,
+            contactId,
           })),
         });
       }
@@ -133,9 +133,9 @@ export class TasksService {
       },
       include: {
         subtasks: true,
-        taskVendors: {
+        taskContacts: {
           include: {
-            vendor: true,
+            contact: true,
           },
         },
       },

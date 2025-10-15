@@ -50,9 +50,9 @@ export class EventsService {
         tasks: {
           include: {
             subtasks: true,
-            taskVendors: {
+            taskContacts: {
               include: {
-                vendor: true,
+                contact: true,
               },
             },
           },

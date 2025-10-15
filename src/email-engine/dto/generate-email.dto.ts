@@ -9,7 +9,7 @@ export enum EmailStage {
 }
 
 export enum RecipientType {
-  VENDOR = 'vendor',
+  CONTACT = 'contact',
   ATTENDEE = 'attendee',
 }
 

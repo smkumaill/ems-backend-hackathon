@@ -46,7 +46,7 @@ export class EmailsController {
         workflow: true,
         event: true,
         task: true,
-        vendor: true,
+        contact: true,
         attendee: true,
       },
       orderBy: {
@@ -78,7 +78,7 @@ export class EmailsController {
       include: {
         event: true,
         task: true,
-        vendor: true,
+        contact: true,
         attendee: true,
       },
     });
@@ -134,7 +134,7 @@ export class EmailsController {
       recipientType: draft.recipientType,
       recipientId: draft.recipientId || undefined,
       recipientName: draft.recipientName || undefined,
-      vendorId: draft.vendorId || undefined,
+      contactId: draft.contactId || undefined,
       attendeeId: draft.attendeeId || undefined,
       stage: draft.stage,
       parentEmailId: draft.parentEmailId || undefined,

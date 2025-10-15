@@ -277,14 +277,14 @@ export class GmailWebhookService {
     // any message here is a reply to an email we sent
     await this.handleEmailReply(userId, message);
 
-    // Example 2: Check if it's from a specific vendor
-    const vendor = await this.prisma.vendor.findFirst({
+    // Example 2: Check if it's from a specific contact
+    const contact = await this.prisma.contact.findFirst({
       where: { email: { contains: message.from } },
     });
 
-    if (vendor) {
-      this.logger.log(`📧 Email from vendor: ${vendor.name}`);
-      await this.handleVendorEmail(userId, vendor.id, message);
+    if (contact) {
+      this.logger.log(`📧 Email from contact: ${contact.name}`);
+      await this.handleContactEmail(userId, contact.id, message);
     }
 
     // Example 3: Update email status in database
@@ -330,7 +330,7 @@ export class GmailWebhookService {
             recipientId: originalEmail.recipientId,
             recipientEmail: message.from, // The person who replied
             recipientName: this.extractNameFromEmail(message.from),
-            vendorId: originalEmail.vendorId,
+            contactId: originalEmail.contactId,
             attendeeId: originalEmail.attendeeId,
             subject: message.subject,
             body: message.body,
@@ -454,7 +454,7 @@ export class GmailWebhookService {
           recipientId: originalEmail.recipientId,
           recipientEmail: receivedMessage.from, // Reply to the sender
           recipientName: this.extractNameFromEmail(receivedMessage.from),
-          vendorId: originalEmail.vendorId,
+          contactId: originalEmail.contactId,
           attendeeId: originalEmail.attendeeId,
           subject: generatedResponse.subject,
           body: fullEmailBody,
@@ -515,14 +515,14 @@ export class GmailWebhookService {
   }
 
   /**
-   * Handle email from vendor
+   * Handle email from contact
    */
-  private async handleVendorEmail(userId: string, vendorId: string, message: any): Promise<void> {
-    this.logger.log(`🏢 Handling vendor email from vendor: ${vendorId}`);
+  private async handleContactEmail(userId: string, contactId: string, message: any): Promise<void> {
+    this.logger.log(`🏢 Handling contact email from contact: ${contactId}`);
 
     try {
-      // Log vendor communication
-      this.logger.log(`Vendor email - Subject: ${message.subject}`);
+      // Log contact communication
+      this.logger.log(`Contact email - Subject: ${message.subject}`);
       
       // You could:
       // - Update vendor communication log

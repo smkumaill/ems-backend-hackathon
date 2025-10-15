@@ -8,13 +8,13 @@ export class VendorsService {
   constructor(private prisma: PrismaService) {}
 
   async create(createVendorDto: CreateVendorDto) {
-    return this.prisma.vendor.create({
+    return this.prisma.contact.create({
       data: createVendorDto,
     });
   }
 
   async findAll(type?: string, category?: string) {
-    return this.prisma.vendor.findMany({
+    return this.prisma.contact.findMany({
       where: {
         ...(type && { type }),
         ...(category && { category }),
@@ -26,10 +26,10 @@ export class VendorsService {
   }
 
   async findOne(id: string) {
-    const vendor = await this.prisma.vendor.findUnique({
+    const contact = await this.prisma.contact.findUnique({
       where: { id },
       include: {
-        taskVendors: {
+        taskContacts: {
           include: {
             task: {
               include: {
@@ -41,17 +41,17 @@ export class VendorsService {
       },
     });
 
-    if (!vendor) {
-      throw new NotFoundException(`Vendor with ID ${id} not found`);
+    if (!contact) {
+      throw new NotFoundException(`Contact with ID ${id} not found`);
     }
 
-    return vendor;
+    return contact;
   }
 
   async update(id: string, updateVendorDto: UpdateVendorDto) {
     await this.findOne(id);
 
-    return this.prisma.vendor.update({
+    return this.prisma.contact.update({
       where: { id },
       data: updateVendorDto,
     });
@@ -60,13 +60,13 @@ export class VendorsService {
   async remove(id: string) {
     await this.findOne(id);
 
-    return this.prisma.vendor.delete({
+    return this.prisma.contact.delete({
       where: { id },
     });
   }
 
   async search(query: string) {
-    return this.prisma.vendor.findMany({
+    return this.prisma.contact.findMany({
       where: {
         OR: [
           { name: { contains: query, mode: 'insensitive' } },

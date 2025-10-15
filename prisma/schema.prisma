@@ -69,7 +69,7 @@ model Task {
   eventId                   String
   event                     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   subtasks                  Subtask[]
-  taskVendors               TaskVendor[]
+  taskContacts              TaskContact[]
   emails                    Email[]   // Direct association with emails
   taskEmailTemplates        TaskEmailTemplate[]  // Templates associated with this task
   createdAt                 DateTime  @default(now())
@@ -91,23 +91,23 @@ model Subtask {
   @@map("subtasks")
 }
 
-model Vendor {
-  id          String   @id @default(uuid())
-  name        String
-  category    String
-  address     String?
-  website     String?
-  phone       String?
-  email       String?
-  stars       Float    @default(0)
-  reviews     Int      @default(0)
-  type        String   @default("vendor") // vendor or personal
-  taskVendors TaskVendor[]
-  emails      Email[]  // Direct association with emails sent to this vendor
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+model Contact {
+  id           String   @id @default(uuid())
+  name         String
+  category     String
+  contactType  String   @default("vendor") // vendor, client, supplier, partner, other
+  address      String?
+  website      String?
+  phone        String?
+  email        String?
+  stars        Float    @default(0)
+  reviews      Int      @default(0)
+  taskContacts TaskContact[]
+  emails       Email[]  // Direct association with emails sent to this contact
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  @@map("vendors")
+  @@map("contacts")
 }
 
 model Attendee {
@@ -125,16 +125,16 @@ model Attendee {
   @@map("attendees")
 }
 
-model TaskVendor {
+model TaskContact {
   id        String   @id @default(uuid())
   taskId    String
-  vendorId  String
+  contactId String
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  @@unique([taskId, vendorId])
-  @@map("task_vendors")
+  @@unique([taskId, contactId])
+  @@map("task_contacts")
 }
 
 model EventAttendee {
@@ -171,13 +171,13 @@ model Email {
   event           Event?         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   taskId          String?        // Direct association with task
   task            Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  recipientType   String         // vendor, attendee
-  recipientId     String?        // vendorId or attendeeId
+  recipientType   String         // contact, attendee
+  recipientId     String?        // contactId or attendeeId
   recipientEmail  String
   recipientName   String?
   // Direct foreign key relations for better querying
-  vendorId        String?        // Direct vendor relation
-  vendor          Vendor?        @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  contactId       String?        // Direct contact relation
+  contact         Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
   attendeeId      String?        // Direct attendee relation
   attendee        Attendee?      @relation(fields: [attendeeId], references: [id], onDelete: SetNull)
   subject         String
@@ -199,7 +199,7 @@ model Email {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  @@index([vendorId, taskId])   // Index for vendor-task email queries
+  @@index([contactId, taskId])   // Index for contact-task email queries
   @@index([attendeeId, eventId]) // Index for attendee-event email queries
   @@index([parentEmailId])       // Index for email thread queries
   @@map("emails")
