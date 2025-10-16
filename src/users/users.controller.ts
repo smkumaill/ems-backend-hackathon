@@ -10,18 +10,22 @@ export class UsersController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a new user' })
-  @ApiResponse({ status: 201, description: 'User created successfully' })
+  @ApiOperation({ summary: 'Create or get existing user' })
+  @ApiResponse({ status: 201, description: 'User created or retrieved successfully' })
   async create(@Body('email') email: string, @Body('name') name?: string) {
-    this.logger.log(`Creating user: ${email}`);
+    this.logger.log(`Creating or finding user: ${email}`);
     
-    const user = await this.prisma.user.create({
-      data: {
+    // Use upsert to create if doesn't exist, or return existing user
+    const user = await this.prisma.user.upsert({
+      where: { email },
+      update: {}, // Don't update anything if exists
+      create: {
         email,
         name,
       },
     });
 
+    this.logger.log(`User ${user.id} ready (${user.email})`);
     return user;
   }
 

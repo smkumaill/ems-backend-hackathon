@@ -50,4 +50,12 @@ export class CreateTaskDto {
   @IsUUID('4', { each: true })
   @IsOptional()
   contactIds?: string[];
+
+  @ApiPropertyOptional({ 
+    description: 'User ID for sending emails (uses default if not provided)', 
+    example: '5f14128c-ec2c-450e-9ca2-9140348de4ff' 
+  })
+  @IsString()
+  @IsOptional()
+  userId?: string;
 }

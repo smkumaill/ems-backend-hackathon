@@ -67,12 +67,46 @@ echo "$AUTH_URL"
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
-echo "After authorizing in your browser, the callback URL should include:"
-echo "  - code=... (authorization code)"
-echo "  - state=$USER_ID (your user ID)"
+
+# Try to open the URL automatically
+if command -v open &> /dev/null; then
+    echo "🌐 Opening browser automatically..."
+    open "$AUTH_URL"
+elif command -v xdg-open &> /dev/null; then
+    echo "🌐 Opening browser automatically..."
+    xdg-open "$AUTH_URL"
+else
+    echo "⚠️  Could not open browser automatically. Please copy the URL above."
+fi
+
 echo ""
-echo "Then check connection status:"
-echo "  curl http://localhost:3001/gmail/status/$USER_ID"
+echo "📋 Instructions:"
+echo "   1. Authorize the app in your browser"
+echo "   2. You'll be redirected to a callback URL"
+echo "   3. The callback should include:"
+echo "      - code=... (authorization code)"
+echo "      - state=$USER_ID (your user ID)"
+echo ""
+echo "Press ENTER after you've completed authorization..."
+read -r
+
+echo ""
+echo "4️⃣  Checking connection status..."
+STATUS_RESPONSE=$(curl -s "$API_URL/gmail/status/$USER_ID")
+echo "   Response: $STATUS_RESPONSE"
+
+IS_CONNECTED=$(echo $STATUS_RESPONSE | grep -o '"connected":[^,}]*' | grep -o 'true\|false')
+
+if [ "$IS_CONNECTED" = "true" ]; then
+    echo "   ✅ Gmail successfully connected!"
+    echo ""
+    echo "🎉 Setup complete! You can now:"
+    echo "   - Send emails: curl -X POST $API_URL/gmail/send"
+    echo "   - Check status: curl $API_URL/gmail/status/$USER_ID"
+else
+    echo "   ⚠️  Gmail not connected yet. Please complete the OAuth flow."
+fi
+
 echo ""
 echo "User ID saved to .test-user-id for future use"
 echo "$USER_ID" > .test-user-id
