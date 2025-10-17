@@ -229,9 +229,22 @@ async function seedContacts() {
   console.log('🌱 Starting to seed contacts...\n');
 
   try {
+    const defaultUser = await prisma.user.findFirst({
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (!defaultUser) {
+      console.error('❌ No users found. Please create a user before seeding contacts.');
+      return;
+    }
+
+    const ownerId = defaultUser.id;
+
     // Check if contacts already exist
-    const existingCount = await prisma.contact.count();
-    console.log(`📊 Current contact count: ${existingCount}\n`);
+    const existingCount = await prisma.contact.count({
+      where: { userId: ownerId },
+    });
+    console.log(`📊 Current contact count for user ${ownerId}: ${existingCount}\n`);
 
     let created = 0;
     let skipped = 0;
@@ -240,7 +253,7 @@ async function seedContacts() {
       try {
         // Check if contact with this email already exists
         const existing = await prisma.contact.findFirst({
-          where: { email: contact.email },
+          where: { email: contact.email, userId: ownerId },
         });
 
         if (existing) {
@@ -251,7 +264,10 @@ async function seedContacts() {
 
         // Create the contact
         await prisma.contact.create({
-          data: contact,
+          data: {
+            ...contact,
+            userId: ownerId,
+          },
         });
 
         console.log(`✅ Created: ${contact.name} (${contact.category})`);
@@ -270,6 +286,7 @@ async function seedContacts() {
 
     // Show all contacts
     const allContacts = await prisma.contact.findMany({
+      where: { userId: ownerId },
       orderBy: { name: 'asc' },
       select: {
         id: true,
@@ -294,6 +311,7 @@ async function seedContacts() {
     // Group by category
     const byCategory = await prisma.contact.groupBy({
       by: ['category'],
+      where: { userId: ownerId },
       _count: true,
       orderBy: {
         _count: {

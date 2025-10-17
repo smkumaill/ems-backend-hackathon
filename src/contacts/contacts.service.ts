@@ -1,30 +1,34 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { CreateContactDto } from './dto/create-contact.dto';
 
 @Injectable()
 export class ContactsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(params?: {
+  async findAll(userId: string, params?: {
     skip?: number;
     take?: number;
     where?: Prisma.ContactWhereInput;
     orderBy?: Prisma.ContactOrderByWithRelationInput;
   }) {
     const { skip, take, where, orderBy } = params || {};
-    
+
     return this.prisma.contact.findMany({
       skip,
       take,
-      where,
+      where: {
+        ...(where ?? {}),
+        userId,
+      },
       orderBy,
     });
   }
 
-  async findOne(id: string) {
-    const contact = await this.prisma.contact.findUnique({
-      where: { id },
+  async findOne(userId: string, id: string) {
+    const contact = await this.prisma.contact.findFirst({
+      where: { id, userId },
       include: {
         taskContacts: {
           include: {
@@ -49,39 +53,40 @@ export class ContactsService {
     return contact;
   }
 
-  async findByCategory(category: string, params?: {
+  async findByCategory(userId: string, category: string, params?: {
     skip?: number;
     take?: number;
     orderBy?: Prisma.ContactOrderByWithRelationInput;
   }) {
     const { skip, take, orderBy } = params || {};
-    
+
     return this.prisma.contact.findMany({
-      where: { category },
+      where: { category, userId },
       skip,
       take,
       orderBy,
     });
   }
 
-  async findByType(contactType: string, params?: {
+  async findByType(userId: string, contactType: string, params?: {
     skip?: number;
     take?: number;
     orderBy?: Prisma.ContactOrderByWithRelationInput;
   }) {
     const { skip, take, orderBy } = params || {};
-    
+
     return this.prisma.contact.findMany({
-      where: { contactType },
+      where: { contactType, userId },
       skip,
       take,
       orderBy,
     });
   }
 
-  async search(query: string) {
+  async search(userId: string, query: string) {
     return this.prisma.contact.findMany({
       where: {
+        userId,
         OR: [
           { name: { contains: query, mode: 'insensitive' } },
           { email: { contains: query, mode: 'insensitive' } },
@@ -93,9 +98,10 @@ export class ContactsService {
     });
   }
 
-  async getTopRated(minStars: number = 4.5, limit: number = 10) {
+  async getTopRated(userId: string, minStars: number = 4.5, limit: number = 10) {
     return this.prisma.contact.findMany({
       where: {
+        userId,
         stars: { gte: minStars },
       },
       orderBy: [
@@ -106,9 +112,10 @@ export class ContactsService {
     });
   }
 
-  async getCategories() {
+  async getCategories(userId: string) {
     const categories = await this.prisma.contact.groupBy({
       by: ['category'],
+      where: { userId },
       _count: true,
       orderBy: {
         _count: {
@@ -123,9 +130,10 @@ export class ContactsService {
     }));
   }
 
-  async getContactTypes() {
+  async getContactTypes(userId: string) {
     const types = await this.prisma.contact.groupBy({
       by: ['contactType'],
+      where: { userId },
       _count: true,
     });
 
@@ -135,20 +143,19 @@ export class ContactsService {
     }));
   }
 
-  async create(data: Prisma.ContactCreateInput) {
+  async create(userId: string, data: CreateContactDto) {
     return this.prisma.contact.create({
-      data,
+      data: {
+        ...data,
+        user: {
+          connect: { id: userId },
+        },
+      },
     });
   }
 
-  async update(id: string, data: Prisma.ContactUpdateInput) {
-    const contact = await this.prisma.contact.findUnique({
-      where: { id },
-    });
-
-    if (!contact) {
-      throw new NotFoundException(`Contact with ID ${id} not found`);
-    }
+  async update(userId: string, id: string, data: Prisma.ContactUpdateInput) {
+    await this.ensureOwnership(userId, id);
 
     return this.prisma.contact.update({
       where: { id },
@@ -156,35 +163,33 @@ export class ContactsService {
     });
   }
 
-  async delete(id: string) {
-    const contact = await this.prisma.contact.findUnique({
-      where: { id },
-    });
-
-    if (!contact) {
-      throw new NotFoundException(`Contact with ID ${id} not found`);
-    }
+  async delete(userId: string, id: string) {
+    await this.ensureOwnership(userId, id);
 
     return this.prisma.contact.delete({
       where: { id },
     });
   }
 
-  async getStats() {
+  async getStats(userId: string) {
     const [total, avgStars, avgReviews, byCategory, byType] = await Promise.all([
-      this.prisma.contact.count(),
+      this.prisma.contact.count({ where: { userId } }),
       this.prisma.contact.aggregate({
+        where: { userId },
         _avg: { stars: true },
       }),
       this.prisma.contact.aggregate({
+        where: { userId },
         _avg: { reviews: true },
       }),
       this.prisma.contact.groupBy({
         by: ['category'],
+        where: { userId },
         _count: true,
       }),
       this.prisma.contact.groupBy({
         by: ['contactType'],
+        where: { userId },
         _count: true,
       }),
     ]);
@@ -202,5 +207,16 @@ export class ContactsService {
         count: _count,
       })),
     };
+  }
+
+  private async ensureOwnership(userId: string, contactId: string) {
+    const contact = await this.prisma.contact.findFirst({
+      where: { id: contactId, userId },
+      select: { id: true },
+    });
+
+    if (!contact) {
+      throw new NotFoundException(`Contact with ID ${contactId} not found`);
+    }
   }
 }

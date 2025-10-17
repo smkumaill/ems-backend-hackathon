@@ -10,14 +10,27 @@ export class EventsService {
   async create(userId: string, createEventDto: CreateEventDto) {
     return this.prisma.event.create({
       data: {
-        userId,
         ...createEventDto,
         eventDate: new Date(createEventDto.eventDate),
+        owners: {
+          create: {
+            user: {
+              connect: {
+                id: userId,
+              },
+            },
+          },
+        },
       },
       include: {
         tasks: {
           include: {
             subtasks: true,
+          },
+        },
+        owners: {
+          include: {
+            user: true,
           },
         },
       },
@@ -26,7 +39,7 @@ export class EventsService {
 
   async findAll(userId: string) {
     return this.prisma.event.findMany({
-      where: { userId },
+      where: { owners: { some: { userId } } },
       include: {
         tasks: {
           include: {
@@ -38,6 +51,11 @@ export class EventsService {
             attendee: true,
           },
         },
+        owners: {
+          include: {
+            user: true,
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -46,8 +64,15 @@ export class EventsService {
   }
 
   async findOne(userId: string, id: string) {
-    const event = await this.prisma.event.findUnique({
-      where: { id },
+    const event = await this.prisma.event.findFirst({
+      where: {
+        id,
+        owners: {
+          some: {
+            userId,
+          },
+        },
+      },
       include: {
         tasks: {
           include: {
@@ -64,10 +89,15 @@ export class EventsService {
             attendee: true,
           },
         },
+        owners: {
+          include: {
+            user: true,
+          },
+        },
       },
     });
 
-    if (!event || event.userId !== userId) {
+    if (!event) {
       throw new NotFoundException(`Event with ID ${id} not found`);
     }
 
@@ -89,6 +119,11 @@ export class EventsService {
         tasks: {
           include: {
             subtasks: true,
+          },
+        },
+        owners: {
+          include: {
+            user: true,
           },
         },
       },

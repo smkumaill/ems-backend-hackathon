@@ -7,16 +7,22 @@ import { PrismaService } from '../prisma/prisma.service';
 export class VendorsService {
   constructor(private prisma: PrismaService) {}
 
-  async create(createVendorDto: CreateVendorDto) {
+  async create(userId: string, createVendorDto: CreateVendorDto) {
     return this.prisma.contact.create({
-      data: createVendorDto,
+      data: {
+        ...this.mapVendorCreateDto(createVendorDto),
+        user: {
+          connect: { id: userId },
+        },
+      },
     });
   }
 
-  async findAll(type?: string, category?: string) {
+  async findAll(userId: string, type?: string, category?: string) {
     return this.prisma.contact.findMany({
       where: {
-        ...(type && { type }),
+        userId,
+        ...(type && { contactType: type }),
         ...(category && { category }),
       },
       orderBy: {
@@ -25,9 +31,9 @@ export class VendorsService {
     });
   }
 
-  async findOne(id: string) {
-    const contact = await this.prisma.contact.findUnique({
-      where: { id },
+  async findOne(userId: string, id: string) {
+    const contact = await this.prisma.contact.findFirst({
+      where: { id, userId },
       include: {
         taskContacts: {
           include: {
@@ -48,26 +54,27 @@ export class VendorsService {
     return contact;
   }
 
-  async update(id: string, updateVendorDto: UpdateVendorDto) {
-    await this.findOne(id);
+  async update(userId: string, id: string, updateVendorDto: UpdateVendorDto) {
+    await this.ensureOwnership(userId, id);
 
     return this.prisma.contact.update({
       where: { id },
-      data: updateVendorDto,
+      data: this.mapVendorUpdateDto(updateVendorDto),
     });
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
+  async remove(userId: string, id: string) {
+    await this.ensureOwnership(userId, id);
 
     return this.prisma.contact.delete({
       where: { id },
     });
   }
 
-  async search(query: string) {
+  async search(userId: string, query: string) {
     return this.prisma.contact.findMany({
       where: {
+        userId,
         OR: [
           { name: { contains: query, mode: 'insensitive' } },
           { category: { contains: query, mode: 'insensitive' } },
@@ -78,5 +85,32 @@ export class VendorsService {
         stars: 'desc',
       },
     });
+  }
+
+  private mapVendorCreateDto(dto: CreateVendorDto) {
+    const { type, ...rest } = dto;
+    return {
+      ...rest,
+      contactType: type ?? 'vendor',
+    };
+  }
+
+  private mapVendorUpdateDto(dto: UpdateVendorDto) {
+    const { type, ...rest } = dto;
+    return {
+      ...rest,
+      ...(type !== undefined ? { contactType: type } : {}),
+    };
+  }
+
+  private async ensureOwnership(userId: string, contactId: string) {
+    const contact = await this.prisma.contact.findFirst({
+      where: { id: contactId, userId },
+      select: { id: true },
+    });
+
+    if (!contact) {
+      throw new NotFoundException(`Contact with ID ${contactId} not found`);
+    }
   }
 }

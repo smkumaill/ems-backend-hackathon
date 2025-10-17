@@ -28,6 +28,8 @@ async function bootstrap() {
     .setTitle('EMS API')
     .setDescription('Event Management System API')
     .setVersion('1.0')
+    .addBearerAuth()
+    .addTag('auth')
     .addTag('users')
     .addTag('events')
     .addTag('tasks')

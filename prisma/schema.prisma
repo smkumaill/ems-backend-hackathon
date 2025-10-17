@@ -10,11 +10,49 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum AuthProvider {
+  LOCAL
+  BETTER_AUTH
+  GOOGLE
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  domain    String?
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("organizations")
+  @@unique([name])
+  @@unique([domain])
+}
+
 model User {
   id               String   @id @default(uuid())
   email            String   @unique
   name             String?
-  password         String?  // For basic auth (optional)
+  passwordHash     String?
+  authProvider     AuthProvider @default(LOCAL)
+  authProviderId   String?
+  roles            UserRole[] @default([])
+  status           UserStatus @default(ACTIVE)
+  lastLogin        DateTime?
+  isEmailVerified  Boolean  @default(false)
+  sessions         Session[]
   
   // Gmail OAuth2 integration
   gmailAccessToken    String?  @db.Text
@@ -26,18 +64,35 @@ model User {
   // Gmail Push Notifications (Webhooks)
   gmailHistoryId      String?  // Last known history ID for incremental sync
   gmailWatchExpiration DateTime? // When the Gmail watch expires (needs renewal)
-  
-  events           Event[]
+
+  eventMemberships EventUser[]
+  contacts         Contact[]
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   
   @@map("users")
+  @@index([organizationId])
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  userAgent        String?
+  ipAddress        String?
+  createdAt        DateTime @default(now())
+
+  @@map("sessions")
+  @@index([userId])
 }
 
 model Event {
   id          String   @id @default(uuid())
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
   dateCreated DateTime @default(now())
   eventDate   DateTime
@@ -50,10 +105,25 @@ model Event {
   tasks       Task[]
   eventAttendees EventAttendee[]
   emails      Email[]  // Direct association with emails
+  owners      EventUser[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@map("events")
+}
+
+model EventUser {
+  eventId   String
+  userId    String
+  role      String?
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("event_users")
+  @@id([eventId, userId])
+  @@index([userId])
 }
 
 model Task {
@@ -93,6 +163,8 @@ model Subtask {
 
 model Contact {
   id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   category     String
   contactType  String   @default("vendor") // vendor, client, supplier, partner, other
@@ -108,6 +180,7 @@ model Contact {
   updatedAt    DateTime @updatedAt
 
   @@map("contacts")
+  @@index([userId])
 }
 
 model Attendee {
@@ -226,4 +299,3 @@ model TaskEmailTemplate {
   @@index([taskId])
   @@map("task_email_templates")
 }
-
