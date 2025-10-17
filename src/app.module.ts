@@ -15,6 +15,7 @@ import { EmailsModule } from './emails/emails.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { AuthModule } from './auth/auth.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { WorkflowsModule } from './workflows/workflows.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
     UsersModule,
     EmailsModule,
     OrganizationsModule,
+    WorkflowsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

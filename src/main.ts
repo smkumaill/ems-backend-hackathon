@@ -31,6 +31,8 @@ async function bootstrap() {
     .addBearerAuth()
     .addTag('auth')
     .addTag('users')
+    .addTag('organizations')
+    .addTag('workflows')
     .addTag('events')
     .addTag('tasks')
     .addTag('vendors')

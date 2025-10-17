@@ -11,6 +11,11 @@ export class CreateTaskDto {
   @IsOptional()
   type?: string;
 
+  @ApiPropertyOptional({ description: 'Workflow ID' })
+  @IsUUID()
+  @IsOptional()
+  workflowId?: string;
+
   @ApiPropertyOptional({ description: 'Decision date', example: '2025-01-20T00:00:00Z' })
   @IsDateString()
   @IsOptional()

@@ -41,6 +41,7 @@ export class TasksService {
     this.logger.log('All fields received from frontend:');
     this.logger.log(`- name: ${createTaskDto.name}`);
     this.logger.log(`- type: ${createTaskDto.type || 'not provided'}`);
+    this.logger.log(`- workflowId: ${createTaskDto.workflowId || 'not provided'}`);
     this.logger.log(`- decisionDate: ${createTaskDto.decisionDate || 'not provided'}`);
     this.logger.log(`- decisionTime: ${createTaskDto.decisionTime || 'not provided'}`);
     this.logger.log(`- budget: ${createTaskDto.budget || 'not provided'}`);
@@ -52,7 +53,23 @@ export class TasksService {
     this.logger.log(`- userId: ${createTaskDto.userId || 'not provided'}`);
     this.logger.log('===================================');
 
-    const { contactIds, userId, ...taskData } = createTaskDto;
+    const { contactIds, userId, workflowId, ...taskData } = createTaskDto;
+
+    // If workflow is specified, get the first stage
+    let firstStageId: string | undefined;
+    if (workflowId) {
+      const firstStage = await this.prisma.workflowStage.findFirst({
+        where: { workflowId },
+        orderBy: { order: 'asc' },
+      });
+      
+      if (firstStage) {
+        firstStageId = firstStage.id;
+        this.logger.log(`📍 Task will start at stage: ${firstStage.name} (order: ${firstStage.order})`);
+      } else {
+        this.logger.warn(`⚠️  Workflow ${workflowId} has no stages defined`);
+      }
+    }
 
     // Create the task
     const task = await this.prisma.task.create({
@@ -61,6 +78,11 @@ export class TasksService {
         ...(taskData.decisionDate && {
           decisionDate: new Date(taskData.decisionDate),
         }),
+        ...(workflowId && { 
+          workflowId,
+          workflowStatus: 'in_progress',
+        }),
+        ...(firstStageId && { currentStageId: firstStageId }),
         ...(contactIds && contactIds.length > 0 && {
           taskContacts: {
             create: contactIds.map((contactId) => ({
@@ -72,6 +94,8 @@ export class TasksService {
       include: {
         subtasks: true,
         event: true,
+        workflow: true,
+        currentStage: true,
         taskContacts: {
           include: {
             contact: true,
@@ -81,6 +105,18 @@ export class TasksService {
     });
 
     this.logger.log(`✅ Task created with ID: ${task.id}`);
+
+    // Create initial stage history entry
+    if (firstStageId) {
+      await this.prisma.taskStageHistory.create({
+        data: {
+          taskId: task.id,
+          stageId: firstStageId,
+          notes: 'Task created and automatically moved to first stage',
+        },
+      });
+      this.logger.log(`📝 Stage history created for initial stage`);
+    }
 
     // Use default user ID if not provided (temporary until user management is implemented)
     const effectiveUserId = userId || this.DEFAULT_USER_ID;
@@ -269,6 +305,230 @@ export class TasksService {
       data: {
         ...subtaskData,
         taskId,
+      },
+    });
+  }
+
+  /**
+   * Move task to next stage in workflow
+   */
+  async moveToNextStage(taskId: string, notes?: string) {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        workflow: {
+          include: {
+            stages: {
+              orderBy: { order: 'asc' },
+            },
+          },
+        },
+        currentStage: true,
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException(`Task with ID ${taskId} not found`);
+    }
+
+    if (!task.workflowId || !task.workflow) {
+      throw new NotFoundException('Task is not associated with a workflow');
+    }
+
+    if (!task.currentStageId || !task.currentStage) {
+      throw new NotFoundException('Task does not have a current stage');
+    }
+
+    // Find the next stage
+    const currentOrder = task.currentStage.order;
+    const nextStage = task.workflow.stages.find(
+      (stage) => stage.order === currentOrder + 1
+    );
+
+    if (!nextStage) {
+      // This is the last stage - mark workflow as completed
+      this.logger.log(`Task ${taskId} has completed all stages`);
+      
+      // Close current stage in history
+      await this.prisma.taskStageHistory.updateMany({
+        where: {
+          taskId,
+          stageId: task.currentStageId,
+          exitedAt: null,
+        },
+        data: {
+          exitedAt: new Date(),
+          notes: notes || 'Stage completed - workflow finished',
+        },
+      });
+
+      return this.prisma.task.update({
+        where: { id: taskId },
+        data: {
+          workflowStatus: 'completed',
+        },
+        include: {
+          workflow: true,
+          currentStage: true,
+          stageHistory: {
+            include: {
+              stage: true,
+            },
+            orderBy: {
+              enteredAt: 'desc',
+            },
+          },
+        },
+      });
+    }
+
+    this.logger.log(`Moving task ${taskId} from stage "${task.currentStage.name}" to "${nextStage.name}"`);
+
+    // Close current stage in history
+    await this.prisma.taskStageHistory.updateMany({
+      where: {
+        taskId,
+        stageId: task.currentStageId,
+        exitedAt: null,
+      },
+      data: {
+        exitedAt: new Date(),
+        notes: notes || `Moved to next stage: ${nextStage.name}`,
+      },
+    });
+
+    // Create new stage history entry
+    await this.prisma.taskStageHistory.create({
+      data: {
+        taskId,
+        stageId: nextStage.id,
+        notes: notes || `Entered stage: ${nextStage.name}`,
+      },
+    });
+
+    // Update task's current stage
+    return this.prisma.task.update({
+      where: { id: taskId },
+      data: {
+        currentStageId: nextStage.id,
+      },
+      include: {
+        workflow: true,
+        currentStage: true,
+        stageHistory: {
+          include: {
+            stage: true,
+          },
+          orderBy: {
+            enteredAt: 'desc',
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Move task to a specific stage
+   */
+  async moveToStage(taskId: string, stageId: string, notes?: string) {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        workflow: {
+          include: {
+            stages: true,
+          },
+        },
+        currentStage: true,
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException(`Task with ID ${taskId} not found`);
+    }
+
+    if (!task.workflowId) {
+      throw new NotFoundException('Task is not associated with a workflow');
+    }
+
+    // Verify the stage belongs to the task's workflow
+    const targetStage = task.workflow?.stages.find((s) => s.id === stageId);
+    if (!targetStage) {
+      throw new NotFoundException('Stage does not belong to task workflow');
+    }
+
+    if (task.currentStageId === stageId) {
+      this.logger.log(`Task ${taskId} is already in stage "${targetStage.name}"`);
+      return task;
+    }
+
+    this.logger.log(
+      `Moving task ${taskId} from stage "${task.currentStage?.name || 'none'}" to "${targetStage.name}"`
+    );
+
+    // Close current stage in history if exists
+    if (task.currentStageId) {
+      await this.prisma.taskStageHistory.updateMany({
+        where: {
+          taskId,
+          stageId: task.currentStageId,
+          exitedAt: null,
+        },
+        data: {
+          exitedAt: new Date(),
+          notes: notes || `Moved to stage: ${targetStage.name}`,
+        },
+      });
+    }
+
+    // Create new stage history entry
+    await this.prisma.taskStageHistory.create({
+      data: {
+        taskId,
+        stageId,
+        notes: notes || `Moved to stage: ${targetStage.name}`,
+      },
+    });
+
+    // Update task's current stage
+    return this.prisma.task.update({
+      where: { id: taskId },
+      data: {
+        currentStageId: stageId,
+        workflowStatus: 'in_progress',
+      },
+      include: {
+        workflow: true,
+        currentStage: true,
+        stageHistory: {
+          include: {
+            stage: true,
+          },
+          orderBy: {
+            enteredAt: 'desc',
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Get stage history for a task
+   */
+  async getStageHistory(taskId: string) {
+    const task = await this.findOne(taskId);
+
+    return this.prisma.taskStageHistory.findMany({
+      where: { taskId },
+      include: {
+        stage: {
+          include: {
+            workflow: true,
+          },
+        },
+      },
+      orderBy: {
+        enteredAt: 'asc',
       },
     });
   }
