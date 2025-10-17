@@ -36,6 +36,91 @@ export class TasksService {
     return template.replace(/^Subject:\s*.+?(?:\n|$)/i, '').trim();
   }
 
+  /**
+   * Convert plain text email to HTML with proper formatting
+   */
+  private convertTextToHtml(text: string): string {
+    // Split into paragraphs (double line breaks)
+    const paragraphs = text.split(/\n\n+/);
+    
+    // Convert each paragraph
+    const htmlParagraphs = paragraphs.map(para => {
+      // Check if it's a numbered list item
+      if (/^\d+\./.test(para.trim())) {
+        // Handle numbered lists
+        const items = para.split(/\n(?=\d+\.)/);
+        const listItems = items.map(item => {
+          const content = item.replace(/^\d+\.\s*/, '').trim();
+          return `<li>${this.escapeHtml(content)}</li>`;
+        }).join('\n');
+        return `<ol>${listItems}</ol>`;
+      }
+      
+      // Check if it's a bullet list
+      if (/^[-*•]/.test(para.trim())) {
+        const items = para.split(/\n(?=[-*•])/);
+        const listItems = items.map(item => {
+          const content = item.replace(/^[-*•]\s*/, '').trim();
+          return `<li>${this.escapeHtml(content)}</li>`;
+        }).join('\n');
+        return `<ul>${listItems}</ul>`;
+      }
+      
+      // Regular paragraph - convert single line breaks to <br>
+      const lines = para.split('\n').map(line => this.escapeHtml(line.trim())).filter(line => line);
+      if (lines.length === 0) return '';
+      if (lines.length === 1) return `<p>${lines[0]}</p>`;
+      return `<p>${lines.join('<br>')}</p>`;
+    });
+    
+    // Wrap in basic HTML structure for better email rendering
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    p {
+      margin: 0 0 16px 0;
+    }
+    ol, ul {
+      margin: 0 0 16px 0;
+      padding-left: 24px;
+    }
+    li {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+${htmlParagraphs.join('\n')}
+</body>
+</html>`.trim();
+  }
+
+  /**
+   * Escape HTML special characters
+   */
+  private escapeHtml(text: string): string {
+    const map: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return text.replace(/[&<>"']/g, char => map[char]);
+  }
+
   async create(createTaskDto: CreateTaskDto) {
     this.logger.log('=== CREATE TASK SERVICE CALLED ===');
     this.logger.log('All fields received from frontend:');
@@ -128,9 +213,12 @@ export class TasksService {
       // Extract subject from email template if present
       const extractedSubject = this.extractSubjectFromTemplate(taskData.emailTemplate);
       const emailSubject = extractedSubject || `${task.name} - ${task.event?.name || 'Event'}`;
-      const emailBody = extractedSubject 
+      const emailBodyText = extractedSubject 
         ? this.removeSubjectFromTemplate(taskData.emailTemplate)
         : taskData.emailTemplate;
+      
+      // Convert plain text to HTML for proper formatting
+      const emailBodyHtml = this.convertTextToHtml(emailBodyText);
       
       this.logger.log(`📝 Email subject: ${emailSubject}`);
       
@@ -149,8 +237,8 @@ export class TasksService {
           const result = await this.gmailService.sendEmail(effectiveUserId, {
             to: contact.email || '',
             subject: emailSubject,
-            body: emailBody,
-            html: emailBody,
+            body: emailBodyText,
+            html: emailBodyHtml,
             workflowId: undefined, // You can add workflow support later
             eventId: task.eventId,
             taskId: task.id,

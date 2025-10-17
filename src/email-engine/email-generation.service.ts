@@ -82,10 +82,12 @@ export class EmailGenerationService {
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are a professional event coordinator writing a follow-up email. 
 Be polite, professional, and concise. Show understanding that the recipient is busy.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`;
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- Each paragraph should be separated by a blank line.`;
     const userPrompt = this.buildFollowUpPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -96,10 +98,12 @@ IMPORTANT:
   ): Promise<GeneratedEmail> {
     const systemPrompt = `You are an experienced event coordinator negotiating with vendors. 
 Be professional, respectful, and clear about requirements while staying within budget constraints.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`;
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- Each paragraph should be separated by a blank line.`;
     const userPrompt = this.buildNegotiationPrompt(context);
 
     return this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
@@ -195,28 +199,38 @@ IMPORTANT:
         'initial-inquiry': `You are a professional event coordinator writing an initial inquiry email to a venue. 
 Be professional, clear about the event requirements, and express genuine interest in their services.
 Include specific details about the event and ask relevant questions about their availability, capacity, and pricing.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`,
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- When listing items, use numbered format on separate lines (e.g., "1. Item one\\n2. Item two").
+- Each paragraph should be separated by a blank line.
+- Keep the greeting, body paragraphs, questions, and closing thoughts as separate paragraphs.`,
         'follow-up': `You are following up on a previous venue inquiry. 
 Be polite and understanding that they may be busy. Gently remind them of your previous email and reiterate your interest.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`,
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- Each paragraph should be separated by a blank line.`,
         negotiation: `You are negotiating with a venue about pricing and services. 
 Be professional, highlight the value of the event, and try to find a mutually beneficial arrangement while staying within budget.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`,
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- Each paragraph should be separated by a blank line.`,
         'final-confirmation': `You are confirming the final booking with a venue. 
 Be clear, professional, and confirm all important details including date, time, pricing, and services included.
-IMPORTANT: 
+
+FORMATTING REQUIREMENTS (CRITICAL):
 - Do NOT include any signature, sign-off, or sender information in the email body. No "Best regards", "Sincerely", names, titles, or contact information should appear in the body. The signature will be generated separately.
-- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
-- Use simple line breaks and spacing for readability.`,
+- Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, or any markdown syntax.
+- Use DOUBLE line breaks (\\n\\n) to separate paragraphs for clear visual spacing.
+- Each paragraph should be separated by a blank line.`,
       },
       'invite-attendees': {
         'initial-inquiry': `You are inviting someone to an event. 
