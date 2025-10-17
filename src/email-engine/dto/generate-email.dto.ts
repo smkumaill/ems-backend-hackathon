@@ -49,4 +49,9 @@ export class GenerateEmailDto {
   @IsOptional()
   @IsUUID()
   parentEmailId?: string;
+
+  @ApiProperty({ description: 'Current user ID to personalize signature', required: false })
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
 }
