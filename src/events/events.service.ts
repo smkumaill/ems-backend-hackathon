@@ -44,6 +44,16 @@ export class EventsService {
         tasks: {
           include: {
             subtasks: true,
+            workflow: {
+              include: {
+                stages: {
+                  orderBy: {
+                    order: 'asc',
+                  },
+                },
+              },
+            },
+            currentStage: true,
           },
         },
         eventAttendees: {
@@ -77,6 +87,17 @@ export class EventsService {
         tasks: {
           include: {
             subtasks: true,
+            workflow: {
+              include: {
+                stages: {
+                  orderBy: {
+                    order: 'asc',
+                  },
+                },
+              },
+            },
+            currentStage: true,
+            
             taskContacts: {
               include: {
                 contact: true,
