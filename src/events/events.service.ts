@@ -54,7 +54,7 @@ export class EventsService {
               },
             },
             currentStage: true,
-          contacts: true,},
+          },
         },
         eventAttendees: {
           include: {
@@ -113,6 +113,18 @@ export class EventsService {
         owners: {
           include: {
             user: true,
+          },
+        },
+        // Include emails sent for this event to contacts (vendors)
+        emails: {
+          where: {
+            contactId: { not: null },
+          },
+          include: {
+            contact: true,
+          },
+          orderBy: {
+            createdAt: 'desc',
           },
         },
       },
