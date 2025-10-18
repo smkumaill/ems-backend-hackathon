@@ -54,7 +54,7 @@ export class EventsService {
               },
             },
             currentStage: true,
-          },
+          contacts: true,},
         },
         eventAttendees: {
           include: {

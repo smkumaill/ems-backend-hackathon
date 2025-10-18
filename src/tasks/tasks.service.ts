@@ -293,7 +293,18 @@ ${htmlParagraphs.join('\n')}
         event: true,
         taskContacts: {
           include: {
-            contact: true,
+            contact: {
+              include: {
+                emails: {
+                  where: {
+                    taskId: { not: null },
+                  },
+                  orderBy: {
+                    sentAt: 'desc',
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -311,7 +322,21 @@ ${htmlParagraphs.join('\n')}
         event: true,
         taskContacts: {
           include: {
-            contact: true,
+            contact: {
+              include: {
+                emails: {
+                  where: {
+                    taskId: id,
+                  },
+                  orderBy: {
+                    sentAt: 'desc',
+                  },
+                  include: {
+                    replies: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
