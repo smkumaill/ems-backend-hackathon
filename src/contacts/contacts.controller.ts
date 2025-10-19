@@ -15,6 +15,7 @@ import {
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { ContactsService } from './contacts.service';
 import { CreateContactDto } from './dto/create-contact.dto';
+import { CreateContactsBulkDto, DeleteContactsDto } from './dto/manage-contacts.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { QueryContactsDto } from './dto/query-contacts.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -37,6 +38,12 @@ export class ContactsController {
   @HttpCode(HttpStatus.CREATED)
   create(@Body() createContactDto: CreateContactDto, @Req() req: AuthenticatedRequest) {
     return this.contactsService.create(req.user.id, createContactDto);
+  }
+
+  @Post('bulk')
+  @HttpCode(HttpStatus.CREATED)
+  createBulk(@Body() body: CreateContactsBulkDto, @Req() req: AuthenticatedRequest) {
+    return this.contactsService.createMany(req.user.id, body.contacts);
   }
 
   @Get()
@@ -112,5 +119,11 @@ export class ContactsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   delete(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.contactsService.delete(req.user.id, id);
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.OK)
+  deleteBulk(@Body() body: DeleteContactsDto, @Req() req: AuthenticatedRequest) {
+    return this.contactsService.deleteMany(req.user.id, body.ids);
   }
 }

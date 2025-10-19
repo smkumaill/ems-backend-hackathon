@@ -575,6 +575,26 @@ export class GmailWebhookService {
       this.logger.log(`   Status: ${draftEmail.status}`);
       this.logger.log('   User can review and approve to send');
 
+      // Replace any previous drafts in this thread (keep only the latest)
+      try {
+        const oldDrafts = await this.prisma.email.findMany({
+          where: {
+            gmailThreadId: receivedMessage.threadId,
+            status: 'draft',
+            id: { not: draftEmail.id },
+          },
+          select: { id: true },
+        });
+        if (oldDrafts.length > 0) {
+          await this.prisma.email.deleteMany({
+            where: { id: { in: oldDrafts.map(d => d.id) } },
+          });
+          this.logger.log(`🧹 Replaced ${oldDrafts.length} older draft(s) in thread ${receivedMessage.threadId}`);
+        }
+      } catch (cleanupErr) {
+        this.logger.warn(`Could not cleanup older drafts for thread ${receivedMessage.threadId}: ${cleanupErr?.message || cleanupErr}`);
+      }
+
     } catch (error) {
       this.logger.error('❌ Error generating AI response:', error.message);
       // Don't throw - we don't want to fail the webhook if AI generation fails

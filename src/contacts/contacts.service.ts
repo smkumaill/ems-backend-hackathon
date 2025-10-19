@@ -154,6 +154,26 @@ export class ContactsService {
     });
   }
 
+  async createMany(userId: string, data: CreateContactDto[]) {
+    if (!data || data.length === 0) return { count: 0 };
+    const rows = data.map((d) => ({
+      name: d.name,
+      category: d.category,
+      contactType: d.contactType ?? 'vendor',
+      address: d.address ?? null,
+      website: d.website ?? null,
+      phone: d.phone ?? null,
+      email: d.email ?? null,
+      stars: d.stars ?? 0,
+      reviews: d.reviews ?? 0,
+      userId,
+    }));
+
+    // Use createMany for efficient bulk insertion
+    const result = await this.prisma.contact.createMany({ data: rows, skipDuplicates: true });
+    return result; // { count: number }
+  }
+
   async update(userId: string, id: string, data: Prisma.ContactUpdateInput) {
     await this.ensureOwnership(userId, id);
 
@@ -169,6 +189,17 @@ export class ContactsService {
     return this.prisma.contact.delete({
       where: { id },
     });
+  }
+
+  async deleteMany(userId: string, ids: string[]) {
+    if (!ids || ids.length === 0) return { count: 0 };
+    const result = await this.prisma.contact.deleteMany({
+      where: {
+        id: { in: ids },
+        userId,
+      },
+    });
+    return result; // { count: number }
   }
 
   async getStats(userId: string) {
