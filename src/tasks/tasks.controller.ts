@@ -106,4 +106,12 @@ export class TasksController {
   getStageHistory(@Param('id') id: string) {
     return this.tasksService.getStageHistory(id);
   }
+
+  @Get(':id/emails-by-contact')
+  @ApiOperation({ summary: 'Get all emails for this task grouped by contact (includes drafts)' })
+  @ApiResponse({ status: 200, description: 'Returns emails grouped by contact' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  getEmailsByContact(@Param('id') id: string) {
+    return this.tasksService.getEmailsGroupedByContact(id);
+  }
 }

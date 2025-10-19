@@ -15,6 +15,7 @@ export interface GmailMessage {
   date: Date;
   inReplyTo?: string;
   references?: string;
+  messageIdHeader?: string;
 }
 
 export interface SendEmailOptions {
@@ -235,6 +236,8 @@ export class GmailService {
     this.logger.log(`To: ${options.to}`);
     this.logger.log(`Subject: ${options.subject}`);
     this.logger.log(`ThreadId: ${options.threadId || 'New thread'}`);
+    if (options.inReplyTo) this.logger.log(`In-Reply-To: ${options.inReplyTo}`);
+    if (options.references) this.logger.log(`References: ${options.references}`);
 
     try {
       // Build email message
@@ -289,6 +292,26 @@ export class GmailService {
       this.logger.error('❌ Failed to send Gmail email:', error);
       throw new BadRequestException('Failed to send email: ' + error.message);
     }
+  }
+
+  /**
+   * Get headers from the last message in a thread for proper reply threading
+   */
+  async getLastMessageHeaders(
+    userId: string,
+    threadId: string,
+  ): Promise<{ messageIdHeader?: string; references?: string; subject?: string }> {
+    const gmail = await this.getGmailClient(userId);
+    const response = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
+    const messages = response.data.messages || [];
+    if (messages.length === 0) return {};
+    const last = messages[messages.length - 1];
+    const headers = last.payload?.headers || [];
+    const getHeader = (name: string) => headers.find(h => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
+    const msgId = getHeader('Message-Id') || getHeader('Message-ID') || undefined;
+    const refs = getHeader('References') || undefined;
+    const subj = getHeader('Subject') || undefined;
+    return { messageIdHeader: msgId, references: refs, subject: subj };
   }
 
   /**
@@ -464,6 +487,9 @@ export class GmailService {
 
     const internalDate = message.internalDate ? parseInt(message.internalDate) : Date.now();
 
+    // Extract headers we may need for threading
+    const messageIdHeader = getHeader('Message-Id') || getHeader('Message-ID');
+
     return {
       id: message.id || '',
       threadId: message.threadId || '',
@@ -475,6 +501,7 @@ export class GmailService {
       date: new Date(internalDate),
       inReplyTo: getHeader('In-Reply-To'),
       references: getHeader('References'),
+      messageIdHeader,
     };
   }
 

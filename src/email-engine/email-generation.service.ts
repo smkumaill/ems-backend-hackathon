@@ -193,7 +193,7 @@ FORMATTING REQUIREMENTS (CRITICAL):
   ): Promise<GeneratedEmail> {
     try {
       const completion = await this.openai.chat.completions.create({
-        model: 'gpt-5-mini',
+        model: 'gpt-4o-mini',
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
@@ -338,7 +338,7 @@ IMPORTANT:
     try {
       this.logger.debug('Sending request to OpenAI for template generation...');
       const completion = await this.openai.chat.completions.create({
-        model: 'gpt-5-mini',
+        model: 'gpt-4o-mini',
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },

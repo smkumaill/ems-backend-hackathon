@@ -410,6 +410,43 @@ ${htmlParagraphs.join('\n')}
     });
   }
 
+  /**
+   * Get all emails for a task grouped by contact
+   * Includes drafts, sent, replied, and failed statuses
+   */
+  async getEmailsGroupedByContact(taskId: string) {
+    // Ensure task exists
+    await this.findOne(taskId);
+
+    // Fetch all emails for this task that are tied to contacts
+    const emails = await this.prisma.email.findMany({
+      where: {
+        taskId,
+        contactId: { not: null },
+      },
+      include: {
+        contact: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // Group by contactId
+    const byContact = new Map<string, { contactId: string; contact: any; emails: any[] }>();
+    for (const email of emails) {
+      const key = email.contactId as string;
+      if (!byContact.has(key)) {
+        byContact.set(key, {
+          contactId: key,
+          contact: email.contact,
+          emails: [],
+        });
+      }
+      byContact.get(key)!.emails.push(email);
+    }
+
+    return Array.from(byContact.values());
+  }
+
   // Add subtask to task
   async addSubtask(taskId: string, subtaskData: any) {
     await this.findOne(taskId);
