@@ -14,7 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from '../gmail/gmail.service';
 
 @ApiTags('emails')
-@Controller('api/emails')
+@Controller('emails')
 export class EmailsController {
   private readonly logger = new Logger(EmailsController.name);
 
