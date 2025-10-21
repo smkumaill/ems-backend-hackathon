@@ -7,9 +7,10 @@ import { EmailWorkflowService } from './email-workflow.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { EmailModule } from '../email/email.module';
 import { GmailModule } from '../gmail/gmail.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, EmailModule, GmailModule],
+  imports: [ConfigModule, PrismaModule, EmailModule, GmailModule, NotificationsModule],
   controllers: [EmailEngineController],
   providers: [EmailEngineService, EmailGenerationService, EmailWorkflowService],
   exports: [EmailEngineService, EmailGenerationService, EmailWorkflowService],

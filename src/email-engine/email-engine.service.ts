@@ -5,6 +5,8 @@ import { GenerateEmailDto } from './dto/generate-email.dto';
 import { RecordReplyDto } from './dto/record-reply.dto';
 import { GenerateTemplateDto } from './dto/generate-template.dto';
 import { EmailService } from '../email/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { EmailNotificationPayload } from '../notifications/dto/email-notification.dto';
 
 @Injectable()
 export class EmailEngineService {
@@ -14,6 +16,7 @@ export class EmailEngineService {
     private prisma: PrismaService,
     private emailGenerationService: EmailGenerationService,
     private emailService: EmailService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async generateEmail(generateEmailDto: GenerateEmailDto) {
@@ -200,6 +203,52 @@ export class EmailEngineService {
         parentEmail: true,
       },
     });
+
+    if (userId) {
+      try {
+        const draftPayload: Extract<
+          EmailNotificationPayload,
+          { type: 'email.draft.generated' }
+        > = {
+          type: 'email.draft.generated',
+          emailId: email.id,
+          threadId: email.gmailThreadId ?? null,
+          taskId: email.taskId ?? null,
+          taskName: email.task?.name ?? null,
+          contactId: email.contactId ?? null,
+          contactName: email.contact?.name ?? null,
+          recipientEmail: email.recipientEmail,
+          subject: email.subject,
+          snippet: this.createSnippet(email.body),
+          receivedAt: (email.createdAt ?? new Date()).toISOString(),
+          from: senderEmail || senderName || null,
+          stage: email.stage ?? null,
+          status: email.status,
+          eventId: email.eventId ?? null,
+          eventName: email.event?.name ?? null,
+          workflowId: email.workflowId ?? null,
+          workflowName: email.workflow?.name ?? null,
+          draftMetadata: {
+            generatedByUserId: userId,
+            generatedByName: senderName ?? null,
+          },
+        };
+
+        this.notificationsService.notifyDraftGenerated(userId, draftPayload);
+      } catch (notificationError) {
+        this.logger.warn(
+          `Unable to dispatch draft notification for user ${userId}: ${
+            notificationError instanceof Error
+              ? notificationError.message
+              : notificationError
+          }`,
+        );
+      }
+    } else {
+      this.logger.verbose(
+        'Draft notification skipped because no userId was provided with generateEmail request.',
+      );
+    }
 
     return email;
   }
@@ -1021,5 +1070,19 @@ INSTRUCTIONS:
     });
 
     return { subject, body, signature: signature || undefined };
+  }
+
+  private createSnippet(content?: string | null): string | null {
+    if (!content) {
+      return null;
+    }
+    const normalized = content.replace(/\s+/g, ' ').trim();
+    if (!normalized) {
+      return null;
+    }
+    if (normalized.length <= 180) {
+      return normalized;
+    }
+    return `${normalized.slice(0, 180).trimEnd()}...`;
   }
 }

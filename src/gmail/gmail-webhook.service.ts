@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { gmail_v1, google } from 'googleapis';
+import { gmail_v1 } from 'googleapis';
 import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from './gmail.service';
 import { EmailGenerationService } from '../email-engine/email-generation.service';
@@ -403,6 +403,14 @@ export class GmailWebhookService {
       const originalEmail = await this.prisma.email.findFirst({
         where: { gmailThreadId: message.threadId },
         orderBy: { sentAt: 'asc' },
+        include: {
+          contact: { select: { id: true, name: true, email: true } },
+          task: {
+            select: { id: true, name: true, type: true, eventId: true },
+          },
+          event: { select: { id: true, name: true } },
+          workflow: { select: { id: true, name: true } },
+        },
       });
 
       if (originalEmail) {
@@ -416,6 +424,9 @@ export class GmailWebhookService {
         });
 
         this.logger.log(`✅ Updated email ${originalEmail.id} status to 'replied'`);
+
+        const sanitizedBody = this.sanitizeReplyBody(message.body || '');
+        const normalizedMessage = { ...message, body: sanitizedBody };
 
         // Save the reply to the database as a new email record
         const replyEmail = await this.prisma.email.create({
@@ -431,7 +442,7 @@ export class GmailWebhookService {
             attendeeId: originalEmail.attendeeId,
             subject: message.subject,
             // Save sanitized body (current reply only)
-            body: this.sanitizeReplyBody(message.body || ''),
+            body: sanitizedBody,
             stage: originalEmail.stage,
             status: 'replied', // This is a received reply
             gmailMessageId: message.id,
@@ -451,12 +462,25 @@ export class GmailWebhookService {
         this.logger.log(`   Parent Email ID: ${originalEmail.id}`);
         this.logger.log(`   From: ${message.from}`);
 
+        // Notify frontend via websockets
+        this.logger.log(
+          `🔔 Email reply stored for user ${userId} (email ${replyEmail.id}); skipping websocket notification in favour of draft notifications.`,
+        );
+
         // Generate AI response using full conversation history
-        await this.generateResponseForReply(userId, message, originalEmail, replyEmail.id);
+        await this.generateResponseForReply(
+          userId,
+          normalizedMessage,
+          originalEmail,
+          replyEmail.id,
+        );
 
         // Update task if email was associated with a task
         if (originalEmail.taskId) {
-          await this.handleTaskEmailReply(originalEmail.taskId, message);
+          await this.handleTaskEmailReply(
+            originalEmail.taskId,
+            normalizedMessage,
+          );
         }
       }
     } catch (error) {
