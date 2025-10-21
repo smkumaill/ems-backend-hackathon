@@ -127,6 +127,12 @@ export class NotificationsService {
       },
     });
 
+    this.logger.verbose(
+      `📬 Stored notification for user ${userId} | type ${payload.type} | payload ${JSON.stringify(
+        payload,
+      )}`,
+    );
+
     if (options.emit) {
       this.gateway.emitEmailNotification(userId, payload);
     }
