@@ -234,7 +234,7 @@ export class EmailEngineService {
           },
         };
 
-        this.notificationsService.notifyDraftGenerated(userId, draftPayload);
+        await this.notificationsService.notifyDraftGenerated(userId, draftPayload);
       } catch (notificationError) {
         this.logger.warn(
           `Unable to dispatch draft notification for user ${userId}: ${

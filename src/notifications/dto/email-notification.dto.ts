@@ -19,7 +19,7 @@ interface EmailNotificationBase {
 
 export type EmailNotificationPayload =
   | (EmailNotificationBase & {
-      type: 'email.received';
+      type: 'email.reply.received';
       from: string;
     })
   | (EmailNotificationBase & {

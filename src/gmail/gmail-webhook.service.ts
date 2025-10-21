@@ -4,6 +4,8 @@ import { gmail_v1 } from 'googleapis';
 import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from './gmail.service';
 import { EmailGenerationService } from '../email-engine/email-generation.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { EmailNotificationPayload } from '../notifications/dto/email-notification.dto';
 
 /**
  * Gmail Webhook Service
@@ -22,6 +24,7 @@ export class GmailWebhookService {
     private prisma: PrismaService,
     private gmailService: GmailService,
     private emailGenerationService: EmailGenerationService,
+    private readonly notificationsService: NotificationsService,
   ) {
     this.topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
   }
@@ -463,8 +466,14 @@ export class GmailWebhookService {
         this.logger.log(`   From: ${message.from}`);
 
         // Notify frontend via websockets
-        this.logger.log(
-          `🔔 Email reply stored for user ${userId} (email ${replyEmail.id}); skipping websocket notification in favour of draft notifications.`,
+        const replyNotification = this.buildReplyNotificationPayload(
+          originalEmail,
+          replyEmail,
+          normalizedMessage,
+        );
+        await this.notificationsService.notifyEmailReceived(
+          userId,
+          replyNotification,
         );
 
         // Generate AI response using full conversation history
@@ -695,6 +704,61 @@ export class GmailWebhookService {
     } catch (error) {
       this.logger.error('Error updating email status:', error.message);
     }
+  }
+
+  /**
+   * Build persistent notification payload for email replies
+   */
+  private buildReplyNotificationPayload(
+    originalEmail: any,
+    replyEmail: any,
+    message: any,
+  ): Extract<EmailNotificationPayload, { type: 'email.reply.received' }> {
+    const receivedAt = replyEmail.sentAt ?? new Date();
+    const snippet =
+      message.snippet ||
+      this.createSnippet(
+        typeof replyEmail.body === 'string' ? replyEmail.body : message.body,
+      );
+
+    return {
+      type: 'email.reply.received',
+      emailId: replyEmail.id,
+      threadId: replyEmail.gmailThreadId ?? null,
+      taskId: replyEmail.taskId ?? null,
+      taskName: originalEmail.task?.name ?? null,
+      contactId: replyEmail.contactId ?? null,
+      contactName:
+        originalEmail.contact?.name ??
+        replyEmail.recipientName ??
+        this.extractNameFromEmail(message.from) ??
+        null,
+      recipientEmail: replyEmail.recipientEmail,
+      subject: replyEmail.subject,
+      snippet: snippet ?? null,
+      receivedAt: receivedAt.toISOString(),
+      from: message.from,
+      stage: replyEmail.stage ?? null,
+      status: replyEmail.status,
+      eventId: originalEmail.eventId ?? null,
+      eventName: originalEmail.event?.name ?? null,
+      workflowId: replyEmail.workflowId ?? null,
+      workflowName: originalEmail.workflow?.name ?? null,
+    };
+  }
+
+  private createSnippet(content?: string | null): string | null {
+    if (!content) {
+      return null;
+    }
+    const normalized = content.replace(/\s+/g, ' ').trim();
+    if (!normalized) {
+      return null;
+    }
+    if (normalized.length <= 180) {
+      return normalized;
+    }
+    return `${normalized.slice(0, 180).trimEnd()}...`;
   }
 
   /**

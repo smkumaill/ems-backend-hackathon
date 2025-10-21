@@ -67,6 +67,7 @@ model User {
 
   eventMemberships EventUser[]
   contacts         Contact[]
+  emailNotifications EmailNotification[]
   organizationId   String
   organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdAt        DateTime @default(now())
@@ -328,6 +329,7 @@ model Email {
   parentEmailId   String?        // For threading
   parentEmail     Email?         @relation("EmailThread", fields: [parentEmailId], references: [id])
   replies         Email[]        @relation("EmailThread")
+  notifications   EmailNotification[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -335,6 +337,24 @@ model Email {
   @@index([attendeeId, eventId]) // Index for attendee-event email queries
   @@index([parentEmailId])       // Index for email thread queries
   @@map("emails")
+}
+
+model EmailNotification {
+  id        String   @id @default(uuid())
+  userId    String
+  emailId   String
+  type      String   // email.draft.generated, email.reply.received, etc.
+  status    String   @default("unread") // unread, read
+  metadata  Json?
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, emailId, type])
+  @@index([userId, status])
+  @@map("email_notifications")
 }
 
 model TaskEmailTemplate {
