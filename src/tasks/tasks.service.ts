@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -7,9 +7,6 @@ import { GmailService } from '../gmail/gmail.service';
 @Injectable()
 export class TasksService {
   private readonly logger = new Logger(TasksService.name);
-  
-  // Default user ID for email sending (temporary until user management is implemented)
-  private readonly DEFAULT_USER_ID = '5f14128c-ec2c-450e-9ca2-9140348de4ff';
 
   constructor(
     private prisma: PrismaService,
@@ -121,6 +118,53 @@ ${htmlParagraphs.join('\n')}
     return text.replace(/[&<>"']/g, char => map[char]);
   }
 
+  /**
+   * Figure out which user's Gmail account should be used for sending
+   * Priority:
+   *   1. Explicit userId that already has Gmail connected
+   *   2. First event owner with a connected Gmail account
+   */
+  private async resolveEmailSenderUserId(
+    userId: string | undefined,
+    eventId: string,
+  ): Promise<{ userId: string; usedFallback: boolean }> {
+    if (userId) {
+      const requestingUser = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, gmailConnected: true, gmailAccessToken: true },
+      });
+
+      if (requestingUser?.gmailConnected && requestingUser.gmailAccessToken) {
+        return { userId: requestingUser.id, usedFallback: false };
+      }
+
+      this.logger.warn(
+        `Provided user ${userId} ${requestingUser ? 'does not have a connected Gmail account' : 'was not found'}; checking event owners for fallback.`,
+      );
+    }
+
+    const fallbackOwner = await this.prisma.eventUser.findFirst({
+      where: {
+        eventId,
+        user: {
+          gmailConnected: true,
+          gmailAccessToken: { not: null },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { userId: true },
+    });
+
+    if (fallbackOwner) {
+      this.logger.log(`Using event owner ${fallbackOwner.userId} for Gmail email sending.`);
+      return { userId: fallbackOwner.userId, usedFallback: true };
+    }
+
+    throw new BadRequestException(
+      'No Gmail-connected user is available to send emails. Connect Gmail from your account settings and try again.',
+    );
+  }
+
   async create(createTaskDto: CreateTaskDto) {
     this.logger.log('=== CREATE TASK SERVICE CALLED ===');
     this.logger.log('All fields received from frontend:');
@@ -203,13 +247,8 @@ ${htmlParagraphs.join('\n')}
       this.logger.log(`📝 Stage history created for initial stage`);
     }
 
-    // Use default user ID if not provided (temporary until user management is implemented)
-    const effectiveUserId = userId || this.DEFAULT_USER_ID;
-
     // Send emails to contacts if emailTemplate is provided
     if (taskData.emailTemplate && contactIds && contactIds.length > 0) {
-      this.logger.log(`📧 Sending emails to ${contactIds.length} contact(s) using user ID: ${effectiveUserId}${!userId ? ' (default)' : ''}...`);
-      
       // Extract subject from email template if present
       const extractedSubject = this.extractSubjectFromTemplate(taskData.emailTemplate);
       const emailSubject = extractedSubject || `${task.name} - ${task.event?.name || 'Event'}`;
@@ -228,6 +267,35 @@ ${htmlParagraphs.join('\n')}
           id: { in: contactIds },
         },
       });
+
+      let effectiveUserId: string;
+      let usedFallback = false;
+      try {
+        const resolvedUser = await this.resolveEmailSenderUserId(userId, task.eventId);
+        effectiveUserId = resolvedUser.userId;
+        usedFallback = resolvedUser.usedFallback;
+      } catch (resolveError) {
+        this.logger.error(
+          `❌ Unable to determine a Gmail-connected user for task ${task.id}: ${resolveError.message}`,
+        );
+
+        (task as any).emailResults = {
+          total: contacts.length,
+          succeeded: 0,
+          failed: contacts.length,
+          details: contacts.map(contact => ({
+            success: false,
+            contact: contact.name,
+            error: resolveError.message,
+          })),
+        };
+
+        return task;
+      }
+
+      this.logger.log(
+        `📧 Sending emails to ${contacts.length} contact(s) using user ID: ${effectiveUserId}${usedFallback ? ' (event owner fallback)' : ''}...`,
+      );
 
       // Send email to each contact
       const emailPromises = contacts.map(async (contact) => {

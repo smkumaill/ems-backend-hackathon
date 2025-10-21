@@ -70,10 +70,10 @@ EMAIL_TEMPLATE="<h2>Task Assignment: Venue Scouting</h2><p>Dear Vendor,</p><p>We
 echo "📋 Step 3: Creating task with email template..."
 echo "   Task Name: Venue Scouting for $EVENT_NAME"
 echo "   Contacts: $CONTACT_COUNT"
-echo "   User ID: Using default (5f14128c-ec2c-450e-9ca2-9140348de4ff)"
+echo "   User ID: Not provided (service will use event owner's connected Gmail account)"
 echo ""
 
-# Create JSON payload properly (userId is optional now - defaults to 5f14128c-ec2c-450e-9ca2-9140348de4ff)
+# Create JSON payload properly (userId optional because service will resolve a Gmail-connected sender)
 cat > /tmp/task_payload.json <<EOF
 {
   "name": "Venue Scouting for $EVENT_NAME",
@@ -120,8 +120,7 @@ fi
 echo ""
 echo "========================================================"
 echo "💡 Email Sending Info:"
-echo "   - Emails will be sent using the default user account"
-echo "   - Default User ID: 5f14128c-ec2c-450e-9ca2-9140348de4ff"
-echo "   - Frontend doesn't need to provide userId (optional)"
-echo "   - Make sure the default user has Gmail API access configured"
+echo "   - Provide userId to force a specific Gmail-connected account"
+echo "   - If userId is omitted the service falls back to the first event owner with Gmail connected"
+echo "   - Make sure at least one owner has connected Gmail before running this script"
 echo "========================================================"

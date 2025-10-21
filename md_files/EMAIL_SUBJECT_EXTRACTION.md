@@ -92,42 +92,27 @@ I hope this message finds you well...
 - **Email Subject**: `Inquiry for Venue Availability for Event Thousand` (extracted from template)
 - **Email Body**: Clean message without the subject line
 
-## Default User ID Feature
+## Gmail Sender Selection
 
-Also implemented a default user ID for email sending:
+Added logic to automatically determine which Gmail account should send the message:
 
-```typescript
-// Default user ID for email sending (temporary until user management is implemented)
-private readonly DEFAULT_USER_ID = '5f14128c-ec2c-450e-9ca2-9140348de4ff';
-```
+1. Use the `userId` supplied with the request if that user has Gmail connected.
+2. Otherwise fall back to the first event owner that has Gmail connected.
+3. If no one qualifies, the task still gets created but the email step reports the failure so the UI can prompt the user to connect Gmail.
 
-### Benefits
-- ✅ Frontend can create tasks with email sending without providing `userId`
-- ✅ Automatic fallback to default user if `userId` is not provided
-- ✅ Clear logging shows when default user is being used
-- ✅ Easy to update when proper user management is implemented
-
-### Usage
-```typescript
-// Use default user ID if not provided
-const effectiveUserId = userId || this.DEFAULT_USER_ID;
-```
+This keeps the frontend simple while still ensuring emails are sent from a real, connected account.
 
 ## Files Modified
 
 1. **src/tasks/tasks.service.ts**
-   - Added `extractSubjectFromTemplate()` method
-   - Added `removeSubjectFromTemplate()` method
-   - Updated email sending logic to use extracted subject
-   - Added `DEFAULT_USER_ID` constant
-   - Updated to use `effectiveUserId` with fallback
+   - Added the `resolveEmailSenderUserId()` helper to pick a Gmail-connected account automatically.
+   - Retained the subject extraction and HTML conversion that keep outbound emails well formatted.
 
 2. **src/tasks/dto/create-task.dto.ts**
-   - Updated `userId` documentation to mention default behavior
+   - Documented how the service now falls back to the event owner when `userId` is omitted.
 
 3. **test-task-with-emails.sh**
-   - Removed `userId` from test payload (now optional)
-   - Updated documentation about default user
+   - Updated script messaging so it reflects the new Gmail sender resolution logic.
 
 ## Testing
 
@@ -138,15 +123,15 @@ Test with the script:
 
 The script will:
 1. Create a task without providing `userId`
-2. Use the default user ID automatically
-3. Extract subject from the email template
-4. Send emails with the correct subject
+2. Use the event owner's Gmail account if it is connected
+3. Extract the subject from the email template
+4. Send emails with the correct formatting
 
 ## Logs
 
 You'll see logs like:
 ```
-📧 Sending emails to 3 contact(s) using user ID: 5f14128c-ec2c-450e-9ca2-9140348de4ff (default)...
+📧 Sending emails to 3 contact(s) using user ID: <resolved-user-id> (event owner fallback)...
 📝 Email subject: Inquiry for Venue Availability for Event Thousand
 📤 Sending email to Contact Name (email@example.com)
 ✅ Email sent to Contact Name: <message-id>
