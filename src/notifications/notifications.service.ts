@@ -28,7 +28,7 @@ export class NotificationsService {
     this.logger.log(
       `🗂️ Recording reply notification for user ${userId} | email ${payload.emailId} | task ${payload.taskId ?? 'n/a'} | contact ${payload.contactId ?? 'n/a'}`,
     );
-    await this.saveEmailNotification(userId, payload, { emit: false });
+    await this.saveEmailNotification(userId, payload, { emit: true });
   }
 
   async notifyDraftGenerated(

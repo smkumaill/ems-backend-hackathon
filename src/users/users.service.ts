@@ -29,9 +29,18 @@ export class UsersService {
     email: string,
     options: CreateUserWithOrganizationOptions,
   ) {
-    const { name, organizationId, organizationName, organizationDomain } =
-      options;
-    this.logger.log(`Upserting user for email ${email}`);
+    const sanitizedEmail = email.trim().toLowerCase();
+    const nameValue =
+      typeof options.name === 'string' ? options.name.trim() : options.name;
+    const organizationId = options.organizationId?.trim();
+    const organizationName = options.organizationName
+      ? options.organizationName.trim()
+      : undefined;
+    const organizationDomain = options.organizationDomain
+      ? options.organizationDomain.trim()
+      : undefined;
+
+    this.logger.log(`Upserting user for email ${sanitizedEmail}`);
 
     if (!organizationId && !organizationName) {
       throw new BadRequestException(
@@ -56,7 +65,7 @@ export class UsersService {
     }
 
     const existingUser = await this.prisma.user.findUnique({
-      where: { email },
+      where: { email: sanitizedEmail },
       select: { id: true, organizationId: true },
     });
 
@@ -73,7 +82,7 @@ export class UsersService {
       return this.prisma.user.update({
         where: { id: existingUser.id },
         data: {
-          name: name ?? undefined,
+          name: nameValue ?? undefined,
           organizationId:
             existingUser.organizationId ?? resolvedOrganizationId,
         },
@@ -83,8 +92,8 @@ export class UsersService {
 
     return this.prisma.user.create({
       data: {
-        email,
-        name,
+        email: sanitizedEmail,
+        name: nameValue,
         organizationId: resolvedOrganizationId,
         authProvider: AuthProvider.LOCAL,
         roles: [UserRole.MEMBER],

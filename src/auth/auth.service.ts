@@ -46,6 +46,7 @@ export interface AuthResponse {
   user: SanitizedUser;
   tokens: TokenPair;
   providerTokens?: BetterAuthTokenResponse | null;
+  message: string;
 }
 
 @Injectable()
@@ -105,7 +106,7 @@ export class AuthService {
     });
 
     if (existingUser) {
-      throw new BadRequestException('User with this email already exists');
+      throw new BadRequestException('An account with this email address already exists. Please try logging in instead.');
     }
 
     const organizationId = await this.ensureOrganizationId({
@@ -136,7 +137,12 @@ export class AuthService {
           organization: true,
         },
       });
-      return this.buildAuthResponse(user, context, null);
+      return this.buildAuthResponse(
+        user,
+        context,
+        null,
+        `Welcome aboard, ${user.name || 'there'}! Your account has been successfully created.`,
+      );
     }
 
     const passwordHash = await hash(dto.password, 12);
@@ -154,7 +160,12 @@ export class AuthService {
       },
     });
 
-    return this.buildAuthResponse(user, context, null);
+    return this.buildAuthResponse(
+      user,
+      context,
+      null,
+      `Welcome aboard, ${user.name || 'there'}! Your account has been successfully created.`,
+    );
   }
 
   async login(dto: LoginDto, context?: RequestContext): Promise<AuthResponse> {
@@ -166,13 +177,18 @@ export class AuthService {
 
       if (!providerTokens?.user) {
         throw new UnauthorizedException(
-          'Unable to authenticate with Better Auth',
+          'Invalid email or password. Please check your credentials and try again.',
         );
       }
 
       const user = await this.syncProviderUser(providerTokens.user);
       await this.updateLastLogin(user.id);
-      return this.buildAuthResponse(user, context, providerTokens);
+      return this.buildAuthResponse(
+        user,
+        context,
+        providerTokens,
+        `Welcome back, ${user.name || 'there'}! You've been successfully logged in.`,
+      );
     }
 
     const user = await this.prisma.user.findUnique({
@@ -183,20 +199,25 @@ export class AuthService {
     });
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Invalid email or password. Please check your credentials and try again.');
     }
 
     if (user.status === UserStatus.DISABLED) {
-      throw new ForbiddenException('User account is disabled');
+      throw new ForbiddenException('Your account has been disabled. Please contact support for assistance.');
     }
 
     const passwordValid = await compare(dto.password, user.passwordHash);
     if (!passwordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Invalid email or password. Please check your credentials and try again.');
     }
 
     await this.updateLastLogin(user.id);
-    return this.buildAuthResponse(user, context, null);
+    return this.buildAuthResponse(
+      user,
+      context,
+      null,
+      `Welcome back, ${user.name || 'there'}! You've been successfully logged in.`,
+    );
   }
 
   async refresh(
@@ -209,7 +230,7 @@ export class AuthService {
         secret: this.refreshTokenSecret,
       }) as { sub: string; sid: string };
     } catch (error) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException('Your session has expired. Please log in again.');
     }
 
     const session = await this.prisma.session.findUnique({
@@ -217,20 +238,20 @@ export class AuthService {
     });
 
     if (!session) {
-      throw new UnauthorizedException('Refresh token has been revoked');
+      throw new UnauthorizedException('Your session is no longer valid. Please log in again.');
     }
 
     if (session.revokedAt) {
-      throw new UnauthorizedException('Session has been revoked');
+      throw new UnauthorizedException('Your session has been revoked. Please log in again.');
     }
 
     if (session.expiresAt < new Date()) {
-      throw new UnauthorizedException('Refresh token has expired');
+      throw new UnauthorizedException('Your session has expired. Please log in again.');
     }
 
     const matches = await compare(refreshToken, session.refreshTokenHash);
     if (!matches) {
-      throw new UnauthorizedException('Refresh token mismatch');
+      throw new UnauthorizedException('Invalid session token. Please log in again.');
     }
 
     const user = await this.prisma.user.findUnique({
@@ -240,11 +261,11 @@ export class AuthService {
       },
     });
     if (!user) {
-      throw new UnauthorizedException('User no longer exists');
+      throw new UnauthorizedException('User account no longer exists. Please contact support.');
     }
 
     if (user.status === UserStatus.DISABLED) {
-      throw new ForbiddenException('User account is disabled');
+      throw new ForbiddenException('Your account has been disabled. Please contact support for assistance.');
     }
 
     const tokens = await this.issueTokens(user, context, session.id);
@@ -254,17 +275,18 @@ export class AuthService {
       user: this.sanitizeUser(user),
       tokens,
       providerTokens: null,
+      message: 'Your session has been successfully refreshed.',
     };
   }
 
-  async logout(refreshToken: string): Promise<{ success: boolean }> {
+  async logout(refreshToken: string): Promise<{ success: boolean; message: string }> {
     let payload: { sid: string };
     try {
       payload = this.jwtService.verify(refreshToken, {
         secret: this.refreshTokenSecret,
       }) as { sid: string };
     } catch (error) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException('Invalid session token.');
     }
 
     await this.prisma.session.updateMany({
@@ -280,12 +302,15 @@ export class AuthService {
       }
     }
 
-    return { success: true };
+    return { 
+      success: true,
+      message: 'You have been successfully logged out. See you again soon!',
+    };
   }
 
   async getActiveSessions(userId: string) {
     if (!userId) {
-      throw new UnauthorizedException('User context missing');
+      throw new UnauthorizedException('Unable to retrieve sessions. Please log in again.');
     }
 
     return this.prisma.session.findMany({
@@ -303,7 +328,7 @@ export class AuthService {
 
   async revokeSession(userId: string, sessionId: string) {
     if (!userId) {
-      throw new UnauthorizedException('User context missing');
+      throw new UnauthorizedException('Unable to revoke session. Please log in again.');
     }
 
     const session = await this.prisma.session.findUnique({
@@ -311,7 +336,7 @@ export class AuthService {
     });
 
     if (!session || session.userId !== userId) {
-      throw new ForbiddenException('Unable to revoke session');
+      throw new ForbiddenException('Unable to revoke this session. You can only revoke your own sessions.');
     }
 
     await this.prisma.session.update({
@@ -319,19 +344,21 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
 
-    return { success: true };
+    return { success: true, message: 'Session has been successfully revoked.' };
   }
 
   private async buildAuthResponse(
     user: User,
     context: RequestContext | undefined,
     providerTokens: BetterAuthTokenResponse | null,
+    message: string,
   ): Promise<AuthResponse> {
     const tokens = await this.issueTokens(user, context);
     return {
       user: this.sanitizeUser(user),
       tokens,
       providerTokens,
+      message,
     };
   }
 
@@ -493,7 +520,7 @@ export class AuthService {
         where: { id: options.organizationId },
       });
       if (!organization) {
-        throw new BadRequestException('Organization not found');
+        throw new BadRequestException('The specified organization could not be found. Please check and try again.');
       }
       return organization.id;
     }

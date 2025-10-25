@@ -229,16 +229,20 @@ async function seedVenues() {
   console.log('🏢 Starting to seed venue contacts...\n');
 
   try {
-    const defaultUser = await prisma.user.findFirst({
-      orderBy: { createdAt: 'asc' },
+    // Use existing user ID - you can change this to your user ID
+    const userId = '97009675-2f47-4ea0-b9b0-264a2024fa69'; // Muhammad Kumail
+    
+    // Verify user exists
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
     });
 
-    if (!defaultUser) {
-      console.error('❌ No users found. Please create a user before seeding venues.');
+    if (!user) {
+      console.error(`❌ User with ID ${userId} not found. Please create this user first.`);
       return;
     }
 
-    const ownerId = defaultUser.id;
+    const ownerId = userId;
 
     // Check current venue count
     const existingVenues = await prisma.contact.count({

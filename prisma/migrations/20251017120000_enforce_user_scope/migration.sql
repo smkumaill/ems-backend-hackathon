@@ -54,7 +54,38 @@ BEGIN
     LIMIT 1;
 
     IF default_user_id IS NULL THEN
-        RAISE EXCEPTION 'Cannot backfill ownership because no users exist';
+        INSERT INTO "users" (
+            "id",
+            "email",
+            "name",
+            "authProvider",
+            "roles",
+            "status",
+            "isEmailVerified",
+            "createdAt",
+            "updatedAt"
+        )
+        VALUES (
+            '00000000-0000-0000-0000-000000000001',
+            'default-owner@ems.local',
+            'Default Owner',
+            'LOCAL'::"AuthProvider",
+            ARRAY['OWNER']::"UserRole"[],
+            'ACTIVE'::"UserStatus",
+            TRUE,
+            NOW(),
+            NOW()
+        )
+        ON CONFLICT ("id") DO NOTHING;
+
+        SELECT id INTO default_user_id
+        FROM "users"
+        ORDER BY "createdAt" ASC
+        LIMIT 1;
+
+        IF default_user_id IS NULL THEN
+            RAISE EXCEPTION 'Cannot backfill ownership because default user could not be created';
+        END IF;
     END IF;
 
     UPDATE "events"

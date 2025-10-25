@@ -16,12 +16,9 @@ async function bootstrap() {
   // Behind Nginx: enable trust proxy for correct X-Forwarded-* and secure cookies
   app.set('trust proxy', 1);
 
-  // In development, do NOT use /api prefix; enable in non-dev environments
-  const isDev = (process.env.NODE_ENV || 'development').toLowerCase() === 'development';
-  const API_PREFIX = isDev ? '' : 'api';
-  if (API_PREFIX) {
-    app.setGlobalPrefix(API_PREFIX);
-  }
+  // Global API prefix: /api  (matches NEXT_PUBLIC_API_URL=/api)
+  const API_PREFIX = '';
+  app.setGlobalPrefix(API_PREFIX);
 
   // CORS: allow your app origin + localhost for dev
   const allowedOrigins = Array.from(
@@ -38,7 +35,7 @@ async function bootstrap() {
   // Validation
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 
-  // Swagger at /docs in dev, /api/docs in non-dev
+  // Swagger at /api/docs
   const swaggerConfig = new DocumentBuilder()
     .setTitle('EMS API')
     .setDescription('Event Management System API')
@@ -53,15 +50,14 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document, {
     customSiteTitle: 'EMS API Docs',
     swaggerOptions: { persistAuthorization: true },
-    useGlobalPrefix: true, // respects API_PREFIX when set
+    useGlobalPrefix: true, // => /api/docs
   });
 
   const port = Number(process.env.PORT ?? 3001);
   await app.listen(port, '127.0.0.1');
 
-  const basePath = API_PREFIX ? `/${API_PREFIX}` : '';
-  logger.log(`🚀 API on http://127.0.0.1:${port}${basePath}`);
-  logger.log(`📚 Docs at http://127.0.0.1:${port}${basePath}/docs`);
+  logger.log(`🚀 API on http://127.0.0.1:${port}/${API_PREFIX}`);
+  logger.log(`📚 Docs at http://127.0.0.1:${port}/${API_PREFIX}/docs`);
   logger.log(`CORS: ${allowedOrigins.join(', ')}`);
 }
 bootstrap();

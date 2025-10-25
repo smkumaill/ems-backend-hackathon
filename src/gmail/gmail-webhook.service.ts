@@ -476,6 +476,8 @@ export class GmailWebhookService {
           replyNotification,
         );
 
+
+
         // Generate AI response using full conversation history
         await this.generateResponseForReply(
           userId,

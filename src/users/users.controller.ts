@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -37,6 +38,10 @@ export class UsersController {
       user?: {
         id: string;
         roles?: UserRole[];
+        organizationId?: string | null;
+        organization?: {
+          id?: string | null;
+        } | null;
       };
     };
   }
@@ -48,15 +53,28 @@ export class UsersController {
     status: 201,
     description: 'User created or retrieved successfully',
   })
-  async create(@Body() dto: CreateUserDto) {
+  async create(@Body() dto: CreateUserDto, @Req() req: Request) {
+    const requester = this.getRequestWithUser(req).user;
+    const fallbackOrganizationId =
+      (requester?.organization as { id?: string } | undefined)?.id ??
+      (requester as { organizationId?: string } | undefined)?.organizationId ??
+      null;
+    const organizationId = dto.organizationId ?? fallbackOrganizationId ?? undefined;
+
+    if (!organizationId && !dto.organizationName) {
+      throw new BadRequestException(
+        'Provide organizationId, organizationName, or authenticate with an organization.',
+      );
+    }
+
     this.logger.log(
       `Creating or finding user: ${dto.email} (organization: ${
-        dto.organizationId ?? dto.organizationName ?? 'unspecified'
+        organizationId ?? dto.organizationName ?? 'unspecified'
       })`,
     );
     const user = await this.usersService.createOrGetUserByEmail(dto.email, {
       name: dto.name,
-      organizationId: dto.organizationId,
+      organizationId,
       organizationName: dto.organizationName,
       organizationDomain: dto.organizationDomain,
     });

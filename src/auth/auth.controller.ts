@@ -81,7 +81,11 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user profile' })
   async me(@Req() req: Request) {
-    return this.getRequestWithUser(req).user ?? null;
+    const user = this.getRequestWithUser(req).user;
+    if (!user) {
+      throw new UnauthorizedException('Unable to retrieve your profile. Please log in again.');
+    }
+    return user;
   }
 
   @Get('sessions')
@@ -91,7 +95,7 @@ export class AuthController {
   async sessions(@Req() req: Request) {
     const user = this.getRequestWithUser(req).user;
     if (!user?.id) {
-      throw new UnauthorizedException('User context missing');
+      throw new UnauthorizedException('Unable to retrieve sessions. Please log in again.');
     }
     return this.authService.getActiveSessions(user.id);
   }
@@ -103,7 +107,7 @@ export class AuthController {
   async revokeSession(@Param('id') sessionId: string, @Req() req: Request) {
     const user = this.getRequestWithUser(req).user;
     if (!user?.id) {
-      throw new UnauthorizedException('User context missing');
+      throw new UnauthorizedException('Unable to revoke session. Please log in again.');
     }
     return this.authService.revokeSession(user.id, sessionId);
   }

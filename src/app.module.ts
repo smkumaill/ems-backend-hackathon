@@ -16,6 +16,9 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { AuthModule } from './auth/auth.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { WorkflowsModule } from './workflows/workflows.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -35,6 +38,9 @@ import { WorkflowsModule } from './workflows/workflows.module';
     EmailsModule,
     OrganizationsModule,
     WorkflowsModule,
+    NotificationsModule,
+    FeedbackModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
