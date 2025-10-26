@@ -6,6 +6,7 @@ import { GmailService } from './gmail.service';
 import { EmailGenerationService } from '../email-engine/email-generation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EmailNotificationPayload } from '../notifications/dto/email-notification.dto';
+import { AutomationService } from '../automation/automation.service';
 
 /**
  * Gmail Webhook Service
@@ -25,6 +26,7 @@ export class GmailWebhookService {
     private gmailService: GmailService,
     private emailGenerationService: EmailGenerationService,
     private readonly notificationsService: NotificationsService,
+    private readonly automationService: AutomationService,
   ) {
     this.topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
   }
@@ -493,6 +495,11 @@ export class GmailWebhookService {
             normalizedMessage,
           );
         }
+
+        await this.triggerCommunicationStageEvaluation(
+          replyEmail.taskId ?? originalEmail.taskId,
+          replyEmail.id,
+        );
       }
     } catch (error) {
       this.logger.error('Error handling email reply:', error.message);
@@ -664,6 +671,64 @@ export class GmailWebhookService {
       
     } catch (error) {
       this.logger.error('Error handling task email reply:', error.message);
+    }
+  }
+
+  private async triggerCommunicationStageEvaluation(
+    initialTaskId?: string | null,
+    emailId?: string | null,
+  ): Promise<void> {
+    if (!emailId) {
+      this.logger.debug(
+        'Skipping communication stage evaluation; emailId not provided',
+      );
+      return;
+    }
+
+    let taskId = initialTaskId ?? undefined;
+
+    if (!taskId) {
+      const email = await this.prisma.email.findUnique({
+        where: { id: emailId },
+        select: { taskId: true, gmailThreadId: true },
+      });
+
+      taskId = email?.taskId ?? undefined;
+
+      if (!taskId && email?.gmailThreadId) {
+        const threadTask = await this.prisma.email.findFirst({
+          where: {
+            gmailThreadId: email.gmailThreadId,
+            taskId: { not: null },
+          },
+          select: { taskId: true },
+        });
+        taskId = threadTask?.taskId ?? undefined;
+      }
+    }
+
+    if (!taskId) {
+      this.logger.debug(
+        `Unable to resolve task for email ${emailId}; attempting fallback thread stage persistence`,
+      );
+      await this.automationService.ensureThreadStageDecision(emailId);
+      return;
+    }
+
+    try {
+      this.logger.log(
+        `Triggering communication stage evaluation for task ${taskId} and email ${emailId}`,
+      );
+      await this.automationService.evaluateTaskCommunication(taskId, {
+        emailId,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      this.logger.warn(
+        `Failed to evaluate communication stage for email ${emailId}: ${message}`,
+      );
+      await this.automationService.ensureThreadStageDecision(emailId);
     }
   }
 

@@ -19,6 +19,7 @@ import { WorkflowsModule } from './workflows/workflows.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { AutomationModule } from './automation/automation.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     NotificationsModule,
     FeedbackModule,
     DashboardModule,
+    AutomationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

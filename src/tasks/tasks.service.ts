@@ -119,6 +119,65 @@ ${htmlParagraphs.join('\n')}
   }
 
   /**
+   * Replace placeholders in email template with actual values
+   */
+  private replacePlaceholders(
+    text: string,
+    context: {
+      recipientName?: string;
+      recipientCompany?: string;
+      recipientEmail?: string;
+      eventName?: string;
+      eventDate?: Date;
+      startTime?: string;
+      endTime?: string;
+      city?: string;
+      venue?: string;
+      attendeeCount?: number;
+      senderName?: string;
+      senderCompany?: string;
+      senderEmail?: string;
+      senderPhone?: string;
+      [key: string]: any;
+    }
+  ): string {
+    let result = text;
+
+    // Define placeholder mappings
+    const placeholders: Record<string, string> = {
+      '{{RECIPIENT_NAME}}': context.recipientName || context.recipientCompany || '[Recipient]',
+      '{{RECIPIENT_COMPANY}}': context.recipientCompany || context.recipientName || '[Company]',
+      '{{RECIPIENT_EMAIL}}': context.recipientEmail || '',
+      '{{EVENT_NAME}}': context.eventName || '[Event]',
+      '{{EVENT_DATE}}': context.eventDate 
+        ? new Date(context.eventDate).toLocaleDateString('en-US', { 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
+          })
+        : '[Date]',
+      '{{START_TIME}}': context.startTime || '[Start Time]',
+      '{{END_TIME}}': context.endTime || '[End Time]',
+      '{{CITY}}': context.city || '[City]',
+      '{{VENUE}}': context.venue || '[Venue]',
+      '{{VENUE_NAME}}': context.venue || '[Venue]',
+      '{{EXPECTED_ATTENDEES}}': context.attendeeCount?.toString() || '[Number]',
+      '{{ATTENDEE_COUNT}}': context.attendeeCount?.toString() || '[Number]',
+      '{{SENDER_NAME}}': context.senderName || '[Your Name]',
+      '{{SENDER_COMPANY}}': context.senderCompany || '[Your Company]',
+      '{{SENDER_EMAIL}}': context.senderEmail || '[Your Email]',
+      '{{SENDER_PHONE}}': context.senderPhone || '[Your Phone]',
+    };
+
+    // Replace all placeholders
+    Object.entries(placeholders).forEach(([placeholder, value]) => {
+      result = result.replace(new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), value);
+    });
+
+    return result;
+  }
+
+  /**
    * Figure out which user's Gmail account should be used for sending
    * Priority:
    *   1. Explicit userId that already has Gmail connected
@@ -297,16 +356,47 @@ ${htmlParagraphs.join('\n')}
         `📧 Sending emails to ${contacts.length} contact(s) using user ID: ${effectiveUserId}${usedFallback ? ' (event owner fallback)' : ''}...`,
       );
 
+      // Get sender information from the user
+      const senderUser = await this.prisma.user.findUnique({
+        where: { id: effectiveUserId },
+        include: { organization: true },
+      });
+
       // Send email to each contact
       const emailPromises = contacts.map(async (contact) => {
         try {
           this.logger.log(`📤 Sending email to ${contact.name} (${contact.email})`);
           
+          // Build context for placeholder replacement
+          const placeholderContext = {
+            recipientName: contact.name,
+            recipientCompany: contact.name, // Use contact name as company fallback
+            recipientEmail: contact.email || undefined,
+            eventName: task.event?.name,
+            eventDate: task.event?.eventDate,
+            startTime: task.event?.startTime || undefined,
+            endTime: task.event?.endTime || undefined,
+            city: task.event?.city || undefined,
+            venue: task.event?.venue || undefined,
+            attendeeCount: task.event?.attendeeCount || undefined,
+            senderName: senderUser?.name || undefined,
+            senderCompany: senderUser?.organization?.name || undefined,
+            senderEmail: senderUser?.gmailEmail || senderUser?.email || undefined,
+            senderPhone: undefined, // Phone not in organization schema yet
+          };
+
+          // Replace placeholders in subject and body
+          const personalizedSubject = this.replacePlaceholders(emailSubject, placeholderContext);
+          const personalizedBodyText = this.replacePlaceholders(emailBodyText, placeholderContext);
+          const personalizedBodyHtml = this.convertTextToHtml(personalizedBodyText);
+
+          this.logger.log(`📝 Personalized email for ${contact.name}`);
+          
           const result = await this.gmailService.sendEmail(effectiveUserId, {
             to: contact.email || '',
-            subject: emailSubject,
-            body: emailBodyText,
-            html: emailBodyHtml,
+            subject: personalizedSubject,
+            body: personalizedBodyText,
+            html: personalizedBodyHtml,
             workflowId: undefined, // You can add workflow support later
             eventId: task.eventId,
             taskId: task.id,

@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { google, gmail_v1 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../prisma/prisma.service';
+import { AutomationService } from '../automation/automation.service';
+import { Email as EmailModel } from '@prisma/client';
 
 export interface GmailMessage {
   id: string;
@@ -48,6 +50,7 @@ export class GmailService {
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
+    private readonly automationService: AutomationService,
   ) {
     this.initializeOAuth2Client();
   }
@@ -282,6 +285,8 @@ export class GmailService {
       );
       this.logger.log(`✅ Email saved to database with ID: ${savedEmail.id}`)
 
+      await this.triggerCommunicationStageEvaluation(savedEmail);
+
       return {
         success: true,
         messageId: response.data.id || '',
@@ -340,6 +345,30 @@ export class GmailService {
         parentEmailId: options.parentEmailId,
       },
     });
+  }
+
+  private async triggerCommunicationStageEvaluation(email: EmailModel | null) {
+    if (!email) {
+      return;
+    }
+
+    if (!email.taskId) {
+      await this.automationService.ensureThreadStageDecision(email.id);
+      return;
+    }
+
+    try {
+      await this.automationService.evaluateTaskCommunication(email.taskId, {
+        emailId: email.id,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      this.logger.warn(
+        `Failed to evaluate communication stage for email ${email.id}: ${message}`,
+      );
+      await this.automationService.ensureThreadStageDecision(email.id);
+    }
   }
 
   /**
