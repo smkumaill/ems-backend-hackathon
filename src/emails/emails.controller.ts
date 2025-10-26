@@ -14,7 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from '../gmail/gmail.service';
 
 @ApiTags('emails')
-@Controller('api/emails')
+@Controller('emails')
 export class EmailsController {
   private readonly logger = new Logger(EmailsController.name);
 
@@ -121,13 +121,42 @@ export class EmailsController {
     const subject = newSubject || draft.subject;
     const body = newBody || draft.body;
 
+    // If sending within an existing thread, fetch last message headers to satisfy Gmail threading preconditions
+    let inReplyTo: string | undefined;
+    let references: string | undefined;
+    let finalSubject = subject;
+    if (draft.gmailThreadId) {
+      try {
+        const last = await this.gmailService.getLastMessageHeaders(userId, draft.gmailThreadId);
+        if (last?.messageIdHeader) {
+          inReplyTo = last.messageIdHeader;
+          // Build References header including prior refs + last message-id
+          if (last.references) {
+            // Ensure last.messageIdHeader is appended if not present
+            const hasMsg = last.references.split(/\s+/).some(r => r.replace(/[<>]/g, '') === last.messageIdHeader?.replace(/[<>]/g, ''));
+            references = hasMsg ? last.references : `${last.references} ${last.messageIdHeader}`.trim();
+          } else {
+            references = last.messageIdHeader;
+          }
+        }
+        // Ensure reply subject uses Re: if not already
+        if (last?.subject && !/^\s*(re:)/i.test(finalSubject || '')) {
+          finalSubject = `Re: ${last.subject}`;
+        }
+      } catch (e) {
+        this.logger.warn(`Could not fetch last message headers for thread ${draft.gmailThreadId}: ${e?.message || e}`);
+      }
+    }
+
     // Send the email via Gmail
     const result = await this.gmailService.sendEmail(userId, {
       to: draft.recipientEmail,
-      subject: subject,
+      subject: finalSubject,
       body: body,
       html: body, // Treat as HTML
       threadId: draft.gmailThreadId || undefined,
+      inReplyTo,
+      references,
       workflowId: draft.workflowId,
       eventId: draft.eventId || undefined,
       taskId: draft.taskId || undefined,
@@ -145,16 +174,45 @@ export class EmailsController {
       },
     });
 
-    // Delete the draft or update its status
-    await this.prisma.email.delete({
+    // Update the existing draft row to 'sent' so the frontend can seamlessly
+    // transition the same item without reloading a new ID.
+    const updatedMetadata: any = {
+      ...(draft.metadata as any),
+      needsApproval: false,
+      approvedAt: new Date(),
+      sentFromDraft: true,
+    };
+
+    const updatedDraft = await this.prisma.email.update({
       where: { id: draftId },
+      data: {
+        status: 'sent',
+        gmailMessageId: result.messageId,
+        gmailThreadId: result.threadId || draft.gmailThreadId,
+        sentAt: new Date(),
+        updatedAt: new Date(),
+        metadata: updatedMetadata,
+      },
     });
 
-    this.logger.log(`✓ Draft sent successfully: ${result.messageId}`);
+    // Avoid duplicate records: GmailService already created a 'sent' row.
+    // Remove that auto-created row since we've transitioned the draft itself.
+    if (result.emailId) {
+      try {
+        await this.prisma.email.delete({ where: { id: result.emailId } });
+      } catch (e) {
+        this.logger.warn(`Could not delete auto-created sent email ${result.emailId}: ${e?.message || e}`);
+      }
+    }
+
+    this.logger.log(`✓ Draft sent successfully: ${result.messageId}. Draft updated to 'sent'.`);
 
     return {
+      success: true,
       message: 'Draft sent successfully',
-      ...result,
+      messageId: result.messageId,
+      threadId: result.threadId,
+      sent: updatedDraft,
     };
   }
 

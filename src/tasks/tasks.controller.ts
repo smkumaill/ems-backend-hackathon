@@ -73,4 +73,45 @@ export class TasksController {
   addSubtask(@Param('id') id: string, @Body() subtaskData: any) {
     return this.tasksService.addSubtask(id, subtaskData);
   }
+
+  @Post(':id/stage/next')
+  @ApiOperation({ summary: 'Move task to next stage in workflow' })
+  @ApiResponse({ status: 200, description: 'Task moved to next stage successfully' })
+  @ApiResponse({ status: 404, description: 'Task or next stage not found' })
+  moveToNextStage(
+    @Param('id') id: string,
+    @Body() body: { notes?: string },
+  ) {
+    this.logger.log(`Moving task ${id} to next stage`);
+    return this.tasksService.moveToNextStage(id, body.notes);
+  }
+
+  @Post(':id/stage/:stageId')
+  @ApiOperation({ summary: 'Move task to specific stage' })
+  @ApiResponse({ status: 200, description: 'Task moved to stage successfully' })
+  @ApiResponse({ status: 404, description: 'Task or stage not found' })
+  moveToStage(
+    @Param('id') id: string,
+    @Param('stageId') stageId: string,
+    @Body() body: { notes?: string },
+  ) {
+    this.logger.log(`Moving task ${id} to stage ${stageId}`);
+    return this.tasksService.moveToStage(id, stageId, body.notes);
+  }
+
+  @Get(':id/stage-history')
+  @ApiOperation({ summary: 'Get stage history for a task' })
+  @ApiResponse({ status: 200, description: 'Returns stage history' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  getStageHistory(@Param('id') id: string) {
+    return this.tasksService.getStageHistory(id);
+  }
+
+  @Get(':id/emails-by-contact')
+  @ApiOperation({ summary: 'Get all emails for this task grouped by contact (includes drafts)' })
+  @ApiResponse({ status: 200, description: 'Returns emails grouped by contact' })
+  @ApiResponse({ status: 404, description: 'Task not found' })
+  getEmailsByContact(@Param('id') id: string) {
+    return this.tasksService.getEmailsGroupedByContact(id);
+  }
 }

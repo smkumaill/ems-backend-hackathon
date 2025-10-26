@@ -13,6 +13,13 @@ import { GmailModule } from './gmail/gmail.module';
 import { UsersModule } from './users/users.module';
 import { EmailsModule } from './emails/emails.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
+import { AuthModule } from './auth/auth.module';
+import { OrganizationsModule } from './organizations/organizations.module';
+import { WorkflowsModule } from './workflows/workflows.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { AutomationModule } from './automation/automation.module';
 
 @Module({
   imports: [
@@ -27,8 +34,15 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
     AttendeesModule,
     EmailEngineModule,
     GmailModule,
+    AuthModule,
     UsersModule,
     EmailsModule,
+    OrganizationsModule,
+    WorkflowsModule,
+    NotificationsModule,
+    FeedbackModule,
+    DashboardModule,
+    AutomationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

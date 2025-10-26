@@ -1,48 +1,63 @@
+// src/main.ts
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { NestExpressApplication } from '@nestjs/platform-express'; // ← add this
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    logger: ['log', 'error', 'warn', 'debug', 'verbose'], // Enable all log levels
+  const logger = new Logger('Bootstrap');
+
+  // Type the app as Express so .set() is available
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: ['log', 'error', 'warn', 'debug', 'verbose'],
   });
 
-  // Enable CORS for frontend
-  app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-    credentials: true,
-  });
+  // Behind Nginx: enable trust proxy for correct X-Forwarded-* and secure cookies
+  app.set('trust proxy', 1);
 
-  // Enable global validation
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
+  // Global API prefix: /api  (matches NEXT_PUBLIC_API_URL=/api)
+  const API_PREFIX = '';
+  app.setGlobalPrefix(API_PREFIX);
+
+  // CORS: allow your app origin + localhost for dev
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        process.env.FRONTEND_URL,             // e.g. https://app.deductivlabs.com
+        'https://app.deductivlabs.com',
+        'http://localhost:3000',
+      ].filter(Boolean) as string[],
+    ),
   );
+  app.enableCors({ origin: allowedOrigins, credentials: true });
 
-  // Setup Swagger documentation
-  const config = new DocumentBuilder()
+  // Validation
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+
+  // Swagger at /api/docs
+  const swaggerConfig = new DocumentBuilder()
     .setTitle('EMS API')
     .setDescription('Event Management System API')
     .setVersion('1.0')
-    .addTag('users')
-    .addTag('events')
-    .addTag('tasks')
-    .addTag('vendors')
-    .addTag('attendees')
-    .addTag('email-engine')
-    .addTag('gmail')
-    .addTag('Gmail Webhooks')
+    .addBearerAuth()
+    .addTag('auth').addTag('users').addTag('organizations').addTag('workflows')
+    .addTag('events').addTag('tasks').addTag('vendors').addTag('attendees')
+    .addTag('email-engine').addTag('gmail').addTag('Gmail Webhooks')
     .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
 
-  const port = process.env.PORT || 3001;
-  await app.listen(port);
-  console.log(`🚀 Application is running on: http://localhost:${port}`);
-  console.log(`📚 Swagger documentation: http://localhost:${port}/api`);
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, document, {
+    customSiteTitle: 'EMS API Docs',
+    swaggerOptions: { persistAuthorization: true },
+    useGlobalPrefix: true, // => /api/docs
+  });
+
+  const port = Number(process.env.PORT ?? 3001);
+  await app.listen(port, '127.0.0.1');
+
+  logger.log(`🚀 API on http://127.0.0.1:${port}/${API_PREFIX}`);
+  logger.log(`📚 Docs at http://127.0.0.1:${port}/${API_PREFIX}/docs`);
+  logger.log(`CORS: ${allowedOrigins.join(', ')}`);
 }
 bootstrap();

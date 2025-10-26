@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { google, gmail_v1 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../prisma/prisma.service';
+import { AutomationService } from '../automation/automation.service';
+import { Email as EmailModel } from '@prisma/client';
 
 export interface GmailMessage {
   id: string;
@@ -15,6 +17,7 @@ export interface GmailMessage {
   date: Date;
   inReplyTo?: string;
   references?: string;
+  messageIdHeader?: string;
 }
 
 export interface SendEmailOptions {
@@ -47,6 +50,7 @@ export class GmailService {
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
+    private readonly automationService: AutomationService,
   ) {
     this.initializeOAuth2Client();
   }
@@ -235,6 +239,8 @@ export class GmailService {
     this.logger.log(`To: ${options.to}`);
     this.logger.log(`Subject: ${options.subject}`);
     this.logger.log(`ThreadId: ${options.threadId || 'New thread'}`);
+    if (options.inReplyTo) this.logger.log(`In-Reply-To: ${options.inReplyTo}`);
+    if (options.references) this.logger.log(`References: ${options.references}`);
 
     try {
       // Build email message
@@ -279,6 +285,8 @@ export class GmailService {
       );
       this.logger.log(`✅ Email saved to database with ID: ${savedEmail.id}`)
 
+      await this.triggerCommunicationStageEvaluation(savedEmail);
+
       return {
         success: true,
         messageId: response.data.id || '',
@@ -289,6 +297,26 @@ export class GmailService {
       this.logger.error('❌ Failed to send Gmail email:', error);
       throw new BadRequestException('Failed to send email: ' + error.message);
     }
+  }
+
+  /**
+   * Get headers from the last message in a thread for proper reply threading
+   */
+  async getLastMessageHeaders(
+    userId: string,
+    threadId: string,
+  ): Promise<{ messageIdHeader?: string; references?: string; subject?: string }> {
+    const gmail = await this.getGmailClient(userId);
+    const response = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
+    const messages = response.data.messages || [];
+    if (messages.length === 0) return {};
+    const last = messages[messages.length - 1];
+    const headers = last.payload?.headers || [];
+    const getHeader = (name: string) => headers.find(h => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
+    const msgId = getHeader('Message-Id') || getHeader('Message-ID') || undefined;
+    const refs = getHeader('References') || undefined;
+    const subj = getHeader('Subject') || undefined;
+    return { messageIdHeader: msgId, references: refs, subject: subj };
   }
 
   /**
@@ -317,6 +345,30 @@ export class GmailService {
         parentEmailId: options.parentEmailId,
       },
     });
+  }
+
+  private async triggerCommunicationStageEvaluation(email: EmailModel | null) {
+    if (!email) {
+      return;
+    }
+
+    if (!email.taskId) {
+      await this.automationService.ensureThreadStageDecision(email.id);
+      return;
+    }
+
+    try {
+      await this.automationService.evaluateTaskCommunication(email.taskId, {
+        emailId: email.id,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      this.logger.warn(
+        `Failed to evaluate communication stage for email ${email.id}: ${message}`,
+      );
+      await this.automationService.ensureThreadStageDecision(email.id);
+    }
   }
 
   /**
@@ -464,6 +516,9 @@ export class GmailService {
 
     const internalDate = message.internalDate ? parseInt(message.internalDate) : Date.now();
 
+    // Extract headers we may need for threading
+    const messageIdHeader = getHeader('Message-Id') || getHeader('Message-ID');
+
     return {
       id: message.id || '',
       threadId: message.threadId || '',
@@ -475,6 +530,7 @@ export class GmailService {
       date: new Date(internalDate),
       inReplyTo: getHeader('In-Reply-To'),
       references: getHeader('References'),
+      messageIdHeader,
     };
   }
 

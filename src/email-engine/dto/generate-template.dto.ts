@@ -27,4 +27,9 @@ export class GenerateTemplateDto {
   @ApiProperty({ description: 'Additional context for template generation', required: false })
   @IsOptional()
   additionalContext?: Record<string, any>;
+
+  @ApiProperty({ description: 'Current user ID to personalize signature', required: false })
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
 }

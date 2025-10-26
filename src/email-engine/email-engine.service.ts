@@ -5,6 +5,8 @@ import { GenerateEmailDto } from './dto/generate-email.dto';
 import { RecordReplyDto } from './dto/record-reply.dto';
 import { GenerateTemplateDto } from './dto/generate-template.dto';
 import { EmailService } from '../email/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { EmailNotificationPayload } from '../notifications/dto/email-notification.dto';
 
 @Injectable()
 export class EmailEngineService {
@@ -14,10 +16,11 @@ export class EmailEngineService {
     private prisma: PrismaService,
     private emailGenerationService: EmailGenerationService,
     private emailService: EmailService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async generateEmail(generateEmailDto: GenerateEmailDto) {
-    const { workflowId, recipientType, recipientId, stage, context, parentEmailId, eventId, taskId } = generateEmailDto;
+    const { workflowId, recipientType, recipientId, stage, context, parentEmailId, eventId, taskId, userId } = generateEmailDto;
 
     // Get workflow details
     const workflow = await this.prisma.emailWorkflow.findUnique({
@@ -95,6 +98,28 @@ export class EmailEngineService {
       }
     }
 
+    // Optionally fetch sender (current user) information for signature personalization
+    let senderName: string | undefined;
+    let senderEmail: string | undefined;
+    let senderCompany: string | undefined;
+    let senderPhone: string | undefined; // Not currently in schema; reserved for future
+
+    if (userId) {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { id: userId },
+          include: { organization: true },
+        });
+        if (user) {
+          senderName = user.name || undefined;
+          senderEmail = user.gmailEmail || user.email || undefined;
+          senderCompany = user.organization?.name || undefined;
+        }
+      } catch (err) {
+        this.logger.warn(`Unable to fetch sender info for user ${userId}: ${err?.message || err}`);
+      }
+    }
+
     // Build context for email generation
     const generationContext: EmailGenerationContext = {
       eventName: event?.name,
@@ -119,6 +144,10 @@ export class EmailEngineService {
         reply: email.reply || undefined,
       })),
       additionalContext: context,
+      senderName,
+      senderEmail,
+      senderCompany,
+      senderPhone,
     };
 
     // Generate email based on workflow type and stage
@@ -131,7 +160,8 @@ export class EmailEngineService {
       throw new BadRequestException(`Unsupported workflow type: ${workflow.type}`);
     }
 
-    // Save the generated email to database
+    // Save the generated email to database (append signature to body for drafts)
+    const fullBody = `${generatedEmail.body}\n\n${generatedEmail.signature}`;
     const email = await this.prisma.email.create({
       data: {
         workflowId: workflowId,
@@ -145,7 +175,7 @@ export class EmailEngineService {
         contactId: recipientType === 'contact' ? recipientId : null,
         attendeeId: recipientType === 'attendee' ? recipientId : null,
         subject: generatedEmail.subject,
-        body: generatedEmail.body,
+        body: fullBody,
         stage: stage,
         status: 'draft',
         metadata: {
@@ -154,6 +184,13 @@ export class EmailEngineService {
           generationContext: context,
           resolvedEventId: event?.id,
           resolvedTaskId: task?.id,
+          signature: generatedEmail.signature,
+          sender: {
+            name: senderName,
+            email: senderEmail,
+            company: senderCompany,
+            phone: senderPhone,
+          },
         },
         parentEmailId: parentEmailId,
       },
@@ -166,6 +203,52 @@ export class EmailEngineService {
         parentEmail: true,
       },
     });
+
+    if (userId) {
+      try {
+        const draftPayload: Extract<
+          EmailNotificationPayload,
+          { type: 'email.draft.generated' }
+        > = {
+          type: 'email.draft.generated',
+          emailId: email.id,
+          threadId: email.gmailThreadId ?? null,
+          taskId: email.taskId ?? null,
+          taskName: email.task?.name ?? null,
+          contactId: email.contactId ?? null,
+          contactName: email.contact?.name ?? null,
+          recipientEmail: email.recipientEmail,
+          subject: email.subject,
+          snippet: this.createSnippet(email.body),
+          receivedAt: (email.createdAt ?? new Date()).toISOString(),
+          from: senderEmail || senderName || null,
+          stage: email.stage ?? null,
+          status: email.status,
+          eventId: email.eventId ?? null,
+          eventName: email.event?.name ?? null,
+          workflowId: email.workflowId ?? null,
+          workflowName: email.workflow?.name ?? null,
+          draftMetadata: {
+            generatedByUserId: userId,
+            generatedByName: senderName ?? null,
+          },
+        };
+
+        await this.notificationsService.notifyDraftGenerated(userId, draftPayload);
+      } catch (notificationError) {
+        this.logger.warn(
+          `Unable to dispatch draft notification for user ${userId}: ${
+            notificationError instanceof Error
+              ? notificationError.message
+              : notificationError
+          }`,
+        );
+      }
+    } else {
+      this.logger.verbose(
+        'Draft notification skipped because no userId was provided with generateEmail request.',
+      );
+    }
 
     return email;
   }
@@ -317,13 +400,51 @@ export class EmailEngineService {
     this.logger.log(`Template Type: ${generateTemplateDto.templateType}`);
     this.logger.log(`Event ID: ${generateTemplateDto.eventId || 'Not provided'}`);
     this.logger.log(`Task ID: ${generateTemplateDto.taskId || 'Not provided'}`);
+    this.logger.log(`User ID: ${generateTemplateDto.userId || 'Not provided'}`);
     
-    const { templateType, eventId, taskId, additionalContext } = generateTemplateDto;
+    const { templateType, eventId, taskId, additionalContext, userId } = generateTemplateDto;
 
     // Build context for template generation
     let context: Partial<EmailGenerationContext> = {
       additionalContext,
     };
+
+    // Include sender (current user) info if provided
+    if (userId) {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { id: userId },
+          include: { organization: true },
+        });
+        if (user) {
+          context = {
+            ...context,
+            senderName: user.name || undefined,
+            senderEmail: user.gmailEmail || user.email || undefined,
+            senderCompany: user.organization?.name || undefined,
+          };
+          this.logger.log('Resolved sender from DB:');
+          this.logger.log(
+            JSON.stringify(
+              {
+                id: user.id,
+                name: context.senderName,
+                email: context.senderEmail,
+                company: context.senderCompany,
+              },
+              null,
+              2,
+            ),
+          );
+        } else {
+          this.logger.warn(`User ${userId} not found; sender will be taken from additionalContext if present`);
+        }
+      } catch (err) {
+        this.logger.warn(`Unable to fetch sender info for user ${userId}: ${err?.message || err}`);
+      }
+    } else {
+      this.logger.verbose('No userId provided; sender will be taken from additionalContext if present');
+    }
 
     // Get event context if provided
     if (eventId) {
@@ -391,6 +512,56 @@ export class EmailEngineService {
         this.logger.warn(`Task with ID ${taskId} not found in database`);
       }
     }
+
+    // Fallbacks from additionalContext if present and not already set
+    if (additionalContext) {
+      const ac = additionalContext as any;
+      // Map sender fields
+      context = {
+        senderName: (context.senderName as string) || ac.senderName || ac.SENDER_NAME || undefined,
+        senderEmail: (context.senderEmail as string) || ac.senderEmail || ac.SENDER_EMAIL || undefined,
+        senderCompany: (context.senderCompany as string) || ac.senderCompany || ac.SENDER_COMPANY || undefined,
+        senderPhone: (context.senderPhone as string) || ac.senderPhone || ac.SENDER_PHONE || undefined,
+        ...context,
+      };
+
+      // Map event fields so template can use actual values even without task/event records
+      const acEventName = ac.eventName || ac.EVENT_NAME || ac.event || ac.title || undefined;
+      const acEventDate = ac.eventDate || ac.EVENT_DATE || ac.date || undefined;
+      const acStartTime = ac.startTime || ac.START_TIME || ac.start || ac.timeStart || undefined;
+      const acEndTime = ac.endTime || ac.END_TIME || ac.end || ac.timeEnd || undefined;
+      const acCity = ac.city || ac.CITY || ac.location || undefined;
+      const acVenue = ac.venue || ac.VENUE || ac.venueName || ac.VENUE_NAME || undefined;
+      const acAttendees = ac.attendeeCount || ac.EXPECTED_ATTENDEES || ac.attendees || undefined;
+      const acDetails = ac.details || ac.eventDetails || ac.description || undefined;
+
+      context = {
+        eventName: (context.eventName as string) || acEventName,
+        eventDate: (context.eventDate as any) || acEventDate,
+        startTime: (context.startTime as string) || acStartTime,
+        endTime: (context.endTime as string) || acEndTime,
+        city: (context.city as string) || acCity,
+        venue: (context.venue as string) || acVenue,
+        attendeeCount: (context.attendeeCount as number) || acAttendees,
+        details: (context.details as string) || acDetails,
+        ...context,
+      };
+    }
+
+    // Log final resolved sender before sending to LLM
+    this.logger.log('Resolved sender (final):');
+    this.logger.log(
+      JSON.stringify(
+        {
+          name: context.senderName,
+          email: context.senderEmail,
+          company: context.senderCompany,
+          phone: context.senderPhone,
+        },
+        null,
+        2,
+      ),
+    );
 
     this.logger.log('Final context being sent to LLM:');
     this.logger.log(JSON.stringify(context, null, 2));
@@ -625,6 +796,11 @@ export class EmailEngineService {
       },
     });
 
+    // Build final body with signature if available
+    const finalBody = personalizedEmail.signature
+      ? `${personalizedEmail.body}\n\n${personalizedEmail.signature}`
+      : personalizedEmail.body;
+
     // Then create the email
     const savedEmail = await this.prisma.email.create({
       data: {
@@ -637,13 +813,14 @@ export class EmailEngineService {
         recipientName: contact.name,
         contactId: contact.id,
         subject: personalizedEmail.subject,
-        body: personalizedEmail.body,
+        body: finalBody,
         stage: 'initial-inquiry',
         status: 'draft', // Will be 'sent' after actual sending
         metadata: {
           personalizedAt: new Date().toISOString(),
           originalTemplate: template,
           personalizationContext,
+          signature: personalizedEmail.signature,
         },
       },
       include: {
@@ -662,7 +839,7 @@ export class EmailEngineService {
       const emailResult = await this.emailService.sendEmail({
         to: contact.email || '',
         subject: personalizedEmail.subject,
-        html: personalizedEmail.body,
+        html: finalBody,
       });
 
       if (emailResult.success) {
@@ -808,7 +985,7 @@ export class EmailEngineService {
   private async personalizeEmailTemplate(
     template: { subject: string; body: string; signature?: string },
     context: Record<string, any>,
-  ): Promise<{ subject: string; body: string }> {
+  ): Promise<{ subject: string; body: string; signature?: string }> {
     this.logger.log('Personalizing email template with AI...');
 
     // Build the prompt for AI
@@ -836,7 +1013,8 @@ INSTRUCTIONS:
 - Make the email sound natural and personalized
 - Keep the professional tone
 - Do NOT include signature or closing in the body
-- Return ONLY the personalized email in the exact format requested`;
+- Return ONLY the personalized email in the exact format requested.
+- If a signature template is provided or sender fields exist in context (e.g., senderName, senderCompany, senderEmail, senderPhone), also return a personalized signature string using only those values. Do not invent missing details.`;
 
     try {
       // Use the existing email generation service's OpenAI client
@@ -861,9 +1039,10 @@ INSTRUCTIONS:
   private simplePersonalization(
     template: { subject: string; body: string; signature?: string },
     context: Record<string, any>,
-  ): { subject: string; body: string } {
+  ): { subject: string; body: string; signature?: string } {
     let subject = template.subject;
     let body = template.body;
+    let signature = template.signature || '';
 
     // Common placeholder mappings
     const placeholders = {
@@ -887,8 +1066,23 @@ INSTRUCTIONS:
     Object.entries(placeholders).forEach(([placeholder, value]) => {
       subject = subject.replace(new RegExp(placeholder, 'g'), value);
       body = body.replace(new RegExp(placeholder, 'g'), value);
+      signature = signature.replace(new RegExp(placeholder, 'g'), value);
     });
 
-    return { subject, body };
+    return { subject, body, signature: signature || undefined };
+  }
+
+  private createSnippet(content?: string | null): string | null {
+    if (!content) {
+      return null;
+    }
+    const normalized = content.replace(/\s+/g, ' ').trim();
+    if (!normalized) {
+      return null;
+    }
+    if (normalized.length <= 180) {
+      return normalized;
+    }
+    return `${normalized.slice(0, 180).trimEnd()}...`;
   }
 }

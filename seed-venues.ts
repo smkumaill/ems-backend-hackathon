@@ -229,11 +229,26 @@ async function seedVenues() {
   console.log('🏢 Starting to seed venue contacts...\n');
 
   try {
+    // Use existing user ID - you can change this to your user ID
+    const userId = '97009675-2f47-4ea0-b9b0-264a2024fa69'; // Muhammad Kumail
+    
+    // Verify user exists
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      console.error(`❌ User with ID ${userId} not found. Please create this user first.`);
+      return;
+    }
+
+    const ownerId = userId;
+
     // Check current venue count
     const existingVenues = await prisma.contact.count({
-      where: { category: 'venue' },
+      where: { category: 'venue', userId: ownerId },
     });
-    console.log(`📊 Current venue count: ${existingVenues}\n`);
+    console.log(`📊 Current venue count for user ${ownerId}: ${existingVenues}\n`);
 
     let created = 0;
     let skipped = 0;
@@ -242,7 +257,7 @@ async function seedVenues() {
       try {
         // Check if venue with this email already exists
         const existing = await prisma.contact.findFirst({
-          where: { email: venue.email },
+          where: { email: venue.email, userId: ownerId },
         });
 
         if (existing) {
@@ -253,7 +268,10 @@ async function seedVenues() {
 
         // Create the venue
         await prisma.contact.create({
-          data: venue,
+          data: {
+            ...venue,
+            userId: ownerId,
+          },
         });
 
         console.log(`✅ Created: ${venue.name} - ⭐ ${venue.stars} (${venue.reviews} reviews)`);
@@ -272,7 +290,7 @@ async function seedVenues() {
 
     // Show all venues sorted by rating
     const allVenues = await prisma.contact.findMany({
-      where: { category: 'venue' },
+      where: { category: 'venue', userId: ownerId },
       orderBy: [
         { stars: 'desc' },
         { reviews: 'desc' },
@@ -299,9 +317,9 @@ async function seedVenues() {
     });
 
     // Overall statistics
-    const totalContacts = await prisma.contact.count();
-    const venueCount = await prisma.contact.count({ where: { category: 'venue' } });
-    const venuePercentage = ((venueCount / totalContacts) * 100).toFixed(1);
+    const totalContacts = await prisma.contact.count({ where: { userId: ownerId } });
+    const venueCount = await prisma.contact.count({ where: { category: 'venue', userId: ownerId } });
+    const venuePercentage = totalContacts === 0 ? '0.0' : ((venueCount / totalContacts) * 100).toFixed(1);
 
     console.log('\n📊 Overall Statistics:');
     console.log(`   Total Contacts: ${totalContacts}`);

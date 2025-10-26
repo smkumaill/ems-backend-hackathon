@@ -8,8 +8,12 @@ import {
   Delete,
   Query,
   Logger,
+  Req,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import { UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { EmailEngineService } from './email-engine.service';
 import { EmailWorkflowService } from './email-workflow.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
@@ -173,10 +177,27 @@ export class EmailEngineController {
 
   // Email template generation endpoints
   @Post('templates/generate')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Generate an email template' })
   @ApiResponse({ status: 201, description: 'Email template generated successfully' })
   @ApiResponse({ status: 400, description: 'Invalid template type' })
-  generateEmailTemplate(@Body() generateTemplateDto: GenerateTemplateDto) {
+  generateEmailTemplate(@Body() generateTemplateDto: GenerateTemplateDto, @Req() req: Request) {
+    // Best-effort: auto-fill userId from request context or headers if not provided
+    if (!generateTemplateDto.userId) {
+      const r: any = req as any;
+      const userIdFromJwt: string | undefined = r?.user?.id || r?.user?.sub;
+      const userIdFromHeader = (req.headers['x-user-id'] as string) || undefined;
+      generateTemplateDto.userId = userIdFromJwt || userIdFromHeader || generateTemplateDto.userId;
+    }
+    // Log the user id fetched from the auth token (if present)
+    const authUser: any = (req as any)?.user;
+    const authUserId = authUser?.id || authUser?.sub || null;
+    if (authUserId) {
+      this.logger.log(`Auth user id (from JWT): ${authUserId}`);
+    } else {
+      this.logger.log('No auth user in request (JWT not present or guard not applied).');
+    }
     this.logger.log('=== TEMPLATE GENERATION ENDPOINT CALLED ===');
     this.logger.log('Request body received from frontend:');
     this.logger.log(JSON.stringify(generateTemplateDto, null, 2));

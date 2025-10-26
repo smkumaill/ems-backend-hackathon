@@ -11,6 +11,11 @@ export class CreateTaskDto {
   @IsOptional()
   type?: string;
 
+  @ApiPropertyOptional({ description: 'Workflow ID' })
+  @IsUUID()
+  @IsOptional()
+  workflowId?: string;
+
   @ApiPropertyOptional({ description: 'Decision date', example: '2025-01-20T00:00:00Z' })
   @IsDateString()
   @IsOptional()
@@ -51,9 +56,9 @@ export class CreateTaskDto {
   @IsOptional()
   contactIds?: string[];
 
-  @ApiPropertyOptional({ 
-    description: 'User ID for sending emails (uses default if not provided)', 
-    example: '5f14128c-ec2c-450e-9ca2-9140348de4ff' 
+  @ApiPropertyOptional({
+    description: 'User ID whose Gmail account should send the email (falls back to event owner if omitted)',
+    example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
   })
   @IsString()
   @IsOptional()

@@ -10,72 +10,226 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum AuthProvider {
+  LOCAL
+  BETTER_AUTH
+  GOOGLE
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+}
+
+model Organization {
+  id        String     @id @default(uuid())
+  name      String
+  domain    String?
+  users     User[]
+  feedbacks Feedback[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([name])
+  @@unique([domain])
+  @@map("organizations")
+}
+
 model User {
-  id               String   @id @default(uuid())
-  email            String   @unique
-  name             String?
-  password         String?  // For basic auth (optional)
-  
+  id              String       @id @default(uuid())
+  email           String       @unique
+  name            String?
+  passwordHash    String?
+  authProvider    AuthProvider @default(LOCAL)
+  authProviderId  String?
+  roles           UserRole[]   @default([])
+  status          UserStatus   @default(ACTIVE)
+  lastLogin       DateTime?
+  isEmailVerified Boolean      @default(false)
+  sessions        Session[]
+
   // Gmail OAuth2 integration
-  gmailAccessToken    String?  @db.Text
-  gmailRefreshToken   String?  @db.Text
-  gmailTokenExpiry    DateTime?
-  gmailEmail          String?
-  gmailConnected      Boolean  @default(false)
-  
+  gmailAccessToken  String?   @db.Text
+  gmailRefreshToken String?   @db.Text
+  gmailTokenExpiry  DateTime?
+  gmailEmail        String?
+  gmailConnected    Boolean   @default(false)
+
   // Gmail Push Notifications (Webhooks)
-  gmailHistoryId      String?  // Last known history ID for incremental sync
+  gmailHistoryId       String? // Last known history ID for incremental sync
   gmailWatchExpiration DateTime? // When the Gmail watch expires (needs renewal)
-  
-  events           Event[]
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  
+
+  eventMemberships   EventUser[]
+  contacts           Contact[]
+  emailNotifications EmailNotification[]
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  feedbacks          Feedback[]
+
+  @@index([organizationId])
   @@map("users")
 }
 
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  userAgent        String?
+  ipAddress        String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Feedback {
+  id             String        @id @default(uuid())
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  message        String        @db.Text
+  rating         Int?
+  category       String?
+  context        String?
+  contactEmail   String?
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([organizationId])
+  @@map("feedback")
+}
+
 model Event {
-  id          String   @id @default(uuid())
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name        String
-  dateCreated DateTime @default(now())
-  eventDate   DateTime
-  startTime   String?
-  endTime     String?
-  city        String?
-  venue       String?
-  attendeeCount Int?
-  details     String?
-  tasks       Task[]
+  id             String          @id @default(uuid())
+  name           String
+  dateCreated    DateTime        @default(now())
+  eventDate      DateTime
+  startTime      String?
+  endTime        String?
+  city           String?
+  venue          String?
+  attendeeCount  Int?
+  details        String?
+  tasks          Task[]
   eventAttendees EventAttendee[]
-  emails      Email[]  // Direct association with emails
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  emails         Email[] // Direct association with emails
+  owners         EventUser[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   @@map("events")
 }
 
-model Task {
-  id                        String    @id @default(uuid())
-  name                      String
-  type                      String?
-  decisionDate              DateTime?
-  decisionTime              String?
-  budget                    String?
-  foodCateringPreferences   String?
-  additionalDetails         String?
-  emailTemplate             String?   @db.Text  // Email template text for this task
-  eventId                   String
-  event                     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  subtasks                  Subtask[]
-  taskContacts              TaskContact[]
-  emails                    Email[]   // Direct association with emails
-  taskEmailTemplates        TaskEmailTemplate[]  // Templates associated with this task
-  createdAt                 DateTime  @default(now())
-  updatedAt                 DateTime  @updatedAt
+model EventUser {
+  eventId   String
+  userId    String
+  role      String?
+  createdAt DateTime @default(now())
 
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
+  @@map("event_users")
+}
+
+model Workflow {
+  id                  String                       @id @default(uuid())
+  name                String                       @unique
+  description         String?
+  category            String // venue-scouting, catering, entertainment, etc.
+  isActive            Boolean                      @default(true)
+  stages              WorkflowStage[]
+  communicationStages WorkflowCommunicationStage[]
+  tasks               Task[]
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@map("workflows")
+}
+
+model WorkflowStage {
+  id           String             @id @default(uuid())
+  workflowId   String
+  workflow     Workflow           @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  order        Int // Stage order/sequence
+  isCompleted  Boolean            @default(false)
+  tasks        Task[]
+  stageHistory TaskStageHistory[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([workflowId, order])
+  @@index([workflowId])
+  @@map("workflow_stages")
+}
+
+model Task {
+  id                      String    @id @default(uuid())
+  name                    String
+  type                    String?
+  decisionDate            DateTime?
+  decisionTime            String?
+  budget                  String?
+  foodCateringPreferences String?
+  additionalDetails       String?
+  emailTemplate           String?   @db.Text // Email template text for this task
+  eventId                 String
+  event                   Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  // Workflow tracking
+  workflowId     String?
+  workflow       Workflow?      @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  currentStageId String?
+  currentStage   WorkflowStage? @relation(fields: [currentStageId], references: [id], onDelete: SetNull)
+  workflowStatus String         @default("not_started") // not_started, in_progress, completed, cancelled
+
+  subtasks             Subtask[]
+  taskContacts         TaskContact[]
+  emails               Email[] // Direct association with emails
+  taskEmailTemplates   TaskEmailTemplate[] // Templates associated with this task
+  stageHistory         TaskStageHistory[] // History of stage transitions
+  threadStageDecisions EmailThreadStageDecision[]
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  @@index([workflowId])
+  @@index([currentStageId])
   @@map("tasks")
+}
+
+model TaskStageHistory {
+  id        String        @id @default(uuid())
+  taskId    String
+  task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  stageId   String
+  stage     WorkflowStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  enteredAt DateTime      @default(now())
+  exitedAt  DateTime?
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  @@index([taskId])
+  @@index([stageId])
+  @@map("task_stage_history")
 }
 
 model Subtask {
@@ -92,35 +246,38 @@ model Subtask {
 }
 
 model Contact {
-  id           String   @id @default(uuid())
+  id           String        @id @default(uuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   category     String
-  contactType  String   @default("vendor") // vendor, client, supplier, partner, other
+  contactType  String        @default("vendor") // vendor, client, supplier, partner, other
   address      String?
   website      String?
   phone        String?
   email        String?
-  stars        Float    @default(0)
-  reviews      Int      @default(0)
+  stars        Float         @default(0)
+  reviews      Int           @default(0)
   taskContacts TaskContact[]
-  emails       Email[]  // Direct association with emails sent to this contact
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  emails       Email[] // Direct association with emails sent to this contact
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
+  @@index([userId])
   @@map("contacts")
 }
 
 model Attendee {
-  id            String   @id @default(uuid())
-  name          String
-  email         String
-  phone         String?
-  company       String?
-  role          String?
+  id             String          @id @default(uuid())
+  name           String
+  email          String
+  phone          String?
+  company        String?
+  role           String?
   eventAttendees EventAttendee[]
-  emails        Email[]  // Direct association with emails sent to this attendee
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  emails         Email[] // Direct association with emails sent to this attendee
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   @@map("attendees")
 }
@@ -150,80 +307,140 @@ model EventAttendee {
 }
 
 model EmailWorkflow {
-  id          String   @id @default(uuid())
-  name        String
-  type        String   // venue-scouting, invite-attendees
-  status      String   @default("active") // active, paused, completed
-  eventId     String?
-  taskId      String?
-  emails      Email[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(uuid())
+  name      String
+  type      String // venue-scouting, invite-attendees
+  status    String   @default("active") // active, paused, completed
+  eventId   String?
+  taskId    String?
+  emails    Email[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("email_workflows")
 }
 
 model Email {
-  id              String         @id @default(uuid())
-  workflowId      String
-  workflow        EmailWorkflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
-  eventId         String?        // Direct association with event
-  event           Event?         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  taskId          String?        // Direct association with task
-  task            Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  recipientType   String         // contact, attendee
-  recipientId     String?        // contactId or attendeeId
-  recipientEmail  String
-  recipientName   String?
+  id             String        @id @default(uuid())
+  workflowId     String
+  workflow       EmailWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  eventId        String? // Direct association with event
+  event          Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  taskId         String? // Direct association with task
+  task           Task?         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recipientType  String // contact, attendee
+  recipientId    String? // contactId or attendeeId
+  recipientEmail String
+  recipientName  String?
   // Direct foreign key relations for better querying
-  contactId       String?        // Direct contact relation
-  contact         Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  attendeeId      String?        // Direct attendee relation
-  attendee        Attendee?      @relation(fields: [attendeeId], references: [id], onDelete: SetNull)
-  subject         String
-  body            String
-  stage           String         // initial-inquiry, follow-up, negotiation, final-confirmation
-  status          String         @default("draft") // draft, sent, replied, failed
-  
-  // Gmail integration fields
-  gmailMessageId  String?        // Gmail message ID for tracking
-  gmailThreadId   String?        // Gmail thread ID for conversation tracking
-  
-  sentAt          DateTime?
-  repliedAt       DateTime?
-  reply           String?
-  metadata        Json?          // Store additional context
-  parentEmailId   String?        // For threading
-  parentEmail     Email?         @relation("EmailThread", fields: [parentEmailId], references: [id])
-  replies         Email[]        @relation("EmailThread")
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  contactId      String? // Direct contact relation
+  contact        Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  attendeeId     String? // Direct attendee relation
+  attendee       Attendee?     @relation(fields: [attendeeId], references: [id], onDelete: SetNull)
+  subject        String
+  body           String
+  stage          String // initial-inquiry, follow-up, negotiation, final-confirmation
+  status         String        @default("draft") // draft, sent, replied, failed
 
-  @@index([contactId, taskId])   // Index for contact-task email queries
+  // Gmail integration fields
+  gmailMessageId String? // Gmail message ID for tracking
+  gmailThreadId  String? // Gmail thread ID for conversation tracking
+
+  sentAt               DateTime?
+  repliedAt            DateTime?
+  reply                String?
+  metadata             Json? // Store additional context
+  parentEmailId        String? // For threading
+  parentEmail          Email?                     @relation("EmailThread", fields: [parentEmailId], references: [id])
+  replies              Email[]                    @relation("EmailThread")
+  notifications        EmailNotification[]
+  threadStageDecisions EmailThreadStageDecision[]
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  @@index([contactId, taskId]) // Index for contact-task email queries
   @@index([attendeeId, eventId]) // Index for attendee-event email queries
-  @@index([parentEmailId])       // Index for email thread queries
+  @@index([parentEmailId]) // Index for email thread queries
   @@map("emails")
 }
 
+model EmailNotification {
+  id        String    @id @default(uuid())
+  userId    String
+  emailId   String
+  type      String // email.draft.generated, email.reply.received, etc.
+  status    String    @default("unread") // unread, read
+  metadata  Json?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, emailId, type])
+  @@index([userId, status])
+  @@map("email_notifications")
+}
+
+model WorkflowCommunicationStage {
+  id                String                     @id @default(uuid())
+  workflowId        String
+  workflow          Workflow                   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  key               String
+  name              String
+  description       String?
+  order             Int
+  instructions      String?                    @db.Text
+  exampleIndicators String?                    @db.Text
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  threadDecisions   EmailThreadStageDecision[]
+
+  @@unique([workflowId, key])
+  @@unique([workflowId, order])
+  @@map("workflow_communication_stages")
+}
+
+model EmailThreadStageDecision {
+  id            String                     @id @default(uuid())
+  threadKey     String
+  stageId       String
+  stage         WorkflowCommunicationStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  taskId        String?
+  task          Task?                      @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  latestEmailId String
+  latestEmail   Email                      @relation(fields: [latestEmailId], references: [id], onDelete: Cascade)
+  llmModel      String?
+  confidence    Float?
+  reasoning     String?                    @db.Text
+  metadata      Json?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  @@unique([threadKey])
+  @@index([taskId])
+  @@index([stageId])
+  @@map("email_thread_stage_decisions")
+}
+
 model TaskEmailTemplate {
-  id            String   @id @default(uuid())
-  taskId        String
-  task          Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  templateType  String   // 'venue-inquiry', 'follow-up', etc.
-  
+  id           String @id @default(uuid())
+  taskId       String
+  task         Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  templateType String // 'venue-inquiry', 'follow-up', etc.
+
   // Template content with placeholders
-  subjectTemplate    String
-  bodyTemplate       String  @db.Text
-  signatureTemplate  String?
-  placeholders       String[] // Array of placeholder names
-  instructions       String[] // Usage instructions
+  subjectTemplate   String
+  bodyTemplate      String   @db.Text
+  signatureTemplate String?
+  placeholders      String[] // Array of placeholder names
+  instructions      String[] // Usage instructions
   tone              String
-  
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@unique([taskId, templateType])
   @@index([taskId])
   @@map("task_email_templates")
 }
-

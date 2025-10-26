@@ -225,13 +225,31 @@ const dummyContacts = [
   },
 ];
 
-async function seedContacts() {
-  console.log('🌱 Starting to seed contacts...\n');
-
+async function main() {
   try {
+    console.log('🌱 Starting to seed contacts...\n');
+
+    // Use an existing user ID - you can change this to your user ID
+    // To find your user ID, query: SELECT id, email FROM users;
+    const userId = '97009675-2f47-4ea0-b9b0-264a2024fa69'; // Muhammad Kumail
+    
+    // Verify user exists
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      console.error(`❌ User with ID ${userId} not found. Please create this user first.`);
+      return;
+    }
+
+    const ownerId = userId;
+
     // Check if contacts already exist
-    const existingCount = await prisma.contact.count();
-    console.log(`📊 Current contact count: ${existingCount}\n`);
+    const existingCount = await prisma.contact.count({
+      where: { userId: ownerId },
+    });
+    console.log(`📊 Current contact count for user ${ownerId}: ${existingCount}\n`);
 
     let created = 0;
     let skipped = 0;
@@ -240,7 +258,7 @@ async function seedContacts() {
       try {
         // Check if contact with this email already exists
         const existing = await prisma.contact.findFirst({
-          where: { email: contact.email },
+          where: { email: contact.email, userId: ownerId },
         });
 
         if (existing) {
@@ -251,7 +269,10 @@ async function seedContacts() {
 
         // Create the contact
         await prisma.contact.create({
-          data: contact,
+          data: {
+            ...contact,
+            userId: ownerId,
+          },
         });
 
         console.log(`✅ Created: ${contact.name} (${contact.category})`);
@@ -270,6 +291,7 @@ async function seedContacts() {
 
     // Show all contacts
     const allContacts = await prisma.contact.findMany({
+      where: { userId: ownerId },
       orderBy: { name: 'asc' },
       select: {
         id: true,
@@ -294,6 +316,7 @@ async function seedContacts() {
     // Group by category
     const byCategory = await prisma.contact.groupBy({
       by: ['category'],
+      where: { userId: ownerId },
       _count: true,
       orderBy: {
         _count: {
@@ -314,4 +337,4 @@ async function seedContacts() {
   }
 }
 
-seedContacts();
+main();
