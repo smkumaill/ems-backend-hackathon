@@ -158,10 +158,35 @@ model Workflow {
   stages              WorkflowStage[]
   communicationStages WorkflowCommunicationStage[]
   tasks               Task[]
+  customFields        WorkflowField[] // Define what fields this workflow needs
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
 
   @@map("workflows")
+}
+
+// Define custom fields for each workflow type
+model WorkflowField {
+  id           String   @id @default(uuid())
+  workflowId   String
+  workflow     Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  
+  fieldName    String   // e.g., "seatingCapacity", "cateringOptions"
+  fieldLabel   String   // e.g., "Seating Capacity", "Catering Options"
+  fieldType    String   // text, number, boolean, select, multiselect, date, textarea
+  isRequired   Boolean  @default(false)
+  defaultValue String?
+  options      Json?    // For select/multiselect: ["option1", "option2"]
+  validation   Json?    // min, max, pattern, etc.
+  helpText     String?  // Help text to show in UI
+  order        Int      // Display order
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  @@unique([workflowId, fieldName])
+  @@index([workflowId])
+  @@map("workflow_fields")
 }
 
 model WorkflowStage {
@@ -208,12 +233,28 @@ model Task {
   taskEmailTemplates   TaskEmailTemplate[] // Templates associated with this task
   stageHistory         TaskStageHistory[] // History of stage transitions
   threadStageDecisions EmailThreadStageDecision[]
+  fieldValues          TaskFieldValue[] // Dynamic field values based on workflow
   createdAt            DateTime                   @default(now())
   updatedAt            DateTime                   @updatedAt
 
   @@index([workflowId])
   @@index([currentStageId])
   @@map("tasks")
+}
+
+// Store actual field values for tasks based on workflow fields
+model TaskFieldValue {
+  id          String   @id @default(uuid())
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  fieldName   String   // matches WorkflowField.fieldName
+  value       String   @db.Text // Store as string, parse based on fieldType
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([taskId, fieldName])
+  @@index([taskId])
+  @@map("task_field_values")
 }
 
 model TaskStageHistory {
