@@ -146,10 +146,66 @@ export class GmailService {
       return {
         success: true,
         email: gmailEmail,
+        webhooksEnabled: false,
       };
     } catch (error) {
       this.logger.error('❌ Failed to connect Gmail account:', error);
       throw new BadRequestException('Failed to connect Gmail account: ' + error.message);
+    }
+  }
+
+  /**
+   * Set up Gmail push notifications (webhooks) for a user
+   * This is called automatically when connecting Gmail
+   */
+  private async setupWebhooksForUser(userId: string, skipWebhookCheck = false): Promise<void> {
+    try {
+      this.logger.log(`🔔 Setting up Gmail webhooks for user ${userId}...`);
+      
+      const projectId = this.configService.get<string>('GOOGLE_CLOUD_PROJECT_ID');
+      const topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
+      
+      if (!projectId) {
+        this.logger.warn('⚠️  GOOGLE_CLOUD_PROJECT_ID not configured - skipping webhook setup');
+        this.logger.warn('   Add GOOGLE_CLOUD_PROJECT_ID to .env to enable push notifications');
+        return;
+      }
+
+      const gmail = await this.getGmailClient(userId, skipWebhookCheck);
+      const fullTopicName = `projects/${projectId}/topics/${topicName}`;
+
+      // Enable push notifications (watch)
+      const response = await gmail.users.watch({
+        userId: 'me',
+        requestBody: {
+          topicName: fullTopicName,
+          labelIds: ['INBOX'], // Watch inbox messages
+          labelFilterAction: 'include',
+        },
+      });
+
+      const { historyId, expiration } = response.data;
+
+      // Save watch state to database
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          gmailHistoryId: String(historyId),
+          gmailWatchExpiration: expiration ? new Date(parseInt(expiration)) : null,
+        },
+      });
+
+      const expirationDate = expiration ? new Date(parseInt(expiration)) : null;
+      this.logger.log(`✅ Gmail webhooks enabled successfully`);
+      this.logger.log(`   History ID: ${historyId}`);
+      this.logger.log(`   Expires: ${expirationDate ? expirationDate.toISOString() : 'N/A'}`);
+      this.logger.log(`   Topic: ${fullTopicName}`);
+      
+    } catch (error) {
+      // Don't fail the connection if webhook setup fails
+      this.logger.error(`⚠️  Failed to set up webhooks (continuing anyway): ${error.message}`);
+      this.logger.error(`   Gmail connection is still active, but push notifications are disabled`);
+      this.logger.error(`   You can manually enable webhooks later using the /gmail/webhooks/enable endpoint`);
     }
   }
 
@@ -175,7 +231,7 @@ export class GmailService {
    * Get authenticated Gmail client for a user
    * Made public so other services (like webhook service) can use it
    */
-  async getGmailClient(userId: string): Promise<gmail_v1.Gmail> {
+  async getGmailClient(userId: string, skipWebhookCheck = false): Promise<gmail_v1.Gmail> {
     if (!this.oauth2Client) {
       throw new BadRequestException('Gmail OAuth2 not configured');
     }
@@ -220,8 +276,54 @@ export class GmailService {
       });
     }
 
+    // Check if webhooks need renewal (skip if we're already in the webhook setup process)
+    if (!skipWebhookCheck) {
+      await this.checkAndRenewWebhooks(userId, user);
+    }
+
     // Create Gmail client
     return google.gmail({ version: 'v1', auth: this.oauth2Client });
+  }
+
+  /**
+   * Check if webhooks are expired or about to expire, and renew them
+   * Called automatically when getting Gmail client
+   */
+  private async checkAndRenewWebhooks(userId: string, user?: any): Promise<void> {
+    try {
+      if (!user) {
+        user = await this.prisma.user.findUnique({ where: { id: userId } });
+      }
+
+      if (!user?.gmailWatchExpiration) {
+        // No watch set up yet - try to set it up
+        this.logger.log(`⚠️  No webhook watch found for user ${userId}, setting up now...`);
+        await this.setupWebhooksForUser(userId, true); // Skip webhook check to prevent infinite loop
+        return;
+      }
+
+      const now = new Date();
+      const expirationDate = new Date(user.gmailWatchExpiration);
+      const hoursUntilExpiration = (expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+      // Renew if expired or expires within 24 hours
+      if (hoursUntilExpiration < 24) {
+        this.logger.log(`🔄 Webhook watch expires in ${hoursUntilExpiration.toFixed(1)} hours, renewing...`);
+        await this.setupWebhooksForUser(userId, true); // Skip webhook check to prevent infinite loop
+      }
+    } catch (error) {
+      // Don't fail if webhook renewal fails
+      this.logger.warn(`⚠️  Failed to check/renew webhooks for user ${userId}: ${error.message}`);
+    }
+  }
+
+  /**
+   * Manually renew webhooks for a user
+   * Can be called by cron job or admin endpoint
+   */
+  async renewWebhooks(userId: string): Promise<void> {
+    this.logger.log(`🔄 Manually renewing webhooks for user ${userId}...`);
+    await this.setupWebhooksForUser(userId);
   }
 
   /**

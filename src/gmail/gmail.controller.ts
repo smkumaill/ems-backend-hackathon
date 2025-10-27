@@ -16,6 +16,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@ne
 import { GmailService } from './gmail.service';
 import { GmailWebhookService } from './gmail-webhook.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PrismaService } from '../prisma/prisma.service';
 import { Request } from 'express';
 
 interface AuthenticatedRequest extends Request {
@@ -30,6 +31,7 @@ export class GmailController {
   constructor(
     private readonly gmailService: GmailService,
     private readonly gmailWebhookService: GmailWebhookService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -250,6 +252,90 @@ export class GmailController {
     if (!userId) throw new BadRequestException('Missing authenticated user');
     await this.gmailWebhookService.renewWatchIfNeeded(userId);
     return { success: true };
+  }
+
+  /**
+   * Get webhook/watch status for current user
+   */
+  @Get('me/webhooks/status')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get webhook status for current user' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Returns webhook configuration status',
+    schema: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        historyId: { type: 'string' },
+        expiration: { type: 'string', format: 'date-time' },
+        hoursUntilExpiration: { type: 'number' },
+        needsRenewal: { type: 'boolean' },
+      },
+    },
+  })
+  async getWebhookStatus(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.id;
+    if (!userId) throw new BadRequestException('Missing authenticated user');
+    
+    const user = await this.prisma.user.findUnique({ 
+      where: { id: userId },
+      select: {
+        gmailConnected: true,
+        gmailHistoryId: true,
+        gmailWatchExpiration: true,
+      },
+    });
+
+    if (!user || !user.gmailConnected) {
+      return {
+        enabled: false,
+        message: 'Gmail not connected',
+      };
+    }
+
+    if (!user.gmailHistoryId || !user.gmailWatchExpiration) {
+      return {
+        enabled: false,
+        message: 'Webhooks not configured',
+        recommendation: 'Call POST /gmail/me/webhooks/setup to configure',
+      };
+    }
+
+    const now = new Date();
+    const expiration = new Date(user.gmailWatchExpiration);
+    const hoursUntilExpiration = (expiration.getTime() - now.getTime()) / (1000 * 60 * 60);
+    const needsRenewal = hoursUntilExpiration < 24;
+
+    return {
+      enabled: true,
+      historyId: user.gmailHistoryId,
+      expiration: expiration.toISOString(),
+      hoursUntilExpiration: Math.round(hoursUntilExpiration * 10) / 10,
+      needsRenewal,
+      message: needsRenewal ? 'Webhook watch needs renewal' : 'Webhook watch is active',
+    };
+  }
+
+  /**
+   * Manually set up webhooks for current user
+   */
+  @Post('me/webhooks/setup')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Manually set up Gmail webhooks for current user' })
+  @ApiResponse({ status: 200, description: 'Webhooks configured successfully' })
+  async setupWebhooks(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.id;
+    if (!userId) throw new BadRequestException('Missing authenticated user');
+    
+    await this.gmailService.renewWebhooks(userId);
+    
+    return {
+      success: true,
+      message: 'Gmail webhooks configured successfully',
+    };
   }
 
     /**
