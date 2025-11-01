@@ -182,7 +182,7 @@ export class WorkflowFieldService {
   async bulkSetTaskFieldValues(taskId: string, dto: BulkSetTaskFieldValuesDto) {
     this.logger.log(`Bulk setting field values for task ${taskId}`);
 
-    const results = [];
+    const results: any[] = [];
     for (const [fieldName, value] of Object.entries(dto.fieldValues)) {
       const result = await this.setTaskFieldValue(taskId, { fieldName, value });
       results.push(result);

@@ -1,0 +1,32 @@
+[Unit]
+Description=EMS Backend API Service
+Documentation=https://github.com/smkumaill/ems-backend
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=ems
+Group=ems
+WorkingDirectory=/opt/ems-backend
+Environment="NODE_ENV=production"
+EnvironmentFile=/opt/ems-backend/.env.production
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ems-backend
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ems-backend/logs
+
+# Resource limits
+LimitNOFILE=65536
+MemoryLimit=1G
+
+[Install]
+WantedBy=multi-user.target
