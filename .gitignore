@@ -3,10 +3,13 @@ node_modules
 
 # Environment variables
 .env
+.env.*
+*.env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+
 
 # Build output
 dist
