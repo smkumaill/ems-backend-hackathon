@@ -1,26 +1,4 @@
-// src/main.ts
 
-// Network fix: Bind all outbound HTTP/HTTPS to local IP for Azure VM
-import { setDefaultResultOrder } from 'node:dns';
-import * as https from 'node:https';
-import * as http from 'node:http';
-
-// Force IPv4 first
-setDefaultResultOrder('ipv4first');
-
-// Bind to specific local IP (172.16.0.4) to fix Azure network routing issues
-const localAddress = '172.16.0.4';
-console.log('[Network Fix] Binding all outbound HTTP/HTTPS traffic to:', localAddress);
-
-(https as any).globalAgent = new https.Agent({
-  localAddress,
-});
-
-(http as any).globalAgent = new http.Agent({
-  localAddress,
-});
-
-console.log('[Network Fix] Global agents configured successfully.');
 
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
