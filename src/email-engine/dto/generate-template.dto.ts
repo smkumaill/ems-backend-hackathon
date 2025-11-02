@@ -10,7 +10,10 @@ export enum TemplateType {
 }
 
 export class GenerateTemplateDto {
-  @ApiProperty({ enum: TemplateType, description: 'Type of email template to generate' })
+  @ApiProperty({
+    enum: TemplateType,
+    description: 'Type of email template to generate',
+  })
   @IsEnum(TemplateType)
   templateType: TemplateType;
 
@@ -24,11 +27,17 @@ export class GenerateTemplateDto {
   @IsUUID()
   taskId?: string;
 
-  @ApiProperty({ description: 'Additional context for template generation', required: false })
+  @ApiProperty({
+    description: 'Additional context for template generation',
+    required: false,
+  })
   @IsOptional()
   additionalContext?: Record<string, any>;
 
-  @ApiProperty({ description: 'Current user ID to personalize signature', required: false })
+  @ApiProperty({
+    description: 'Current user ID to personalize signature',
+    required: false,
+  })
   @IsOptional()
   @IsUUID()
   userId?: string;

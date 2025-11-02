@@ -11,7 +11,7 @@ import { AutomationService } from '../automation/automation.service';
 /**
  * Gmail Webhook Service
  * Handles Gmail push notifications via Google Cloud Pub/Sub
- * 
+ *
  * When an email arrives (including replies), Google sends a webhook notification
  * This service processes those notifications and triggers custom handlers
  */
@@ -28,7 +28,9 @@ export class GmailWebhookService {
     private readonly notificationsService: NotificationsService,
     private readonly automationService: AutomationService,
   ) {
-    this.topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
+    this.topicName =
+      this.configService.get<string>('GMAIL_PUBSUB_TOPIC') ||
+      'gmail-notifications';
   }
 
   /**
@@ -38,8 +40,10 @@ export class GmailWebhookService {
   async enablePushNotifications(userId: string): Promise<void> {
     try {
       const gmail = await this.gmailService.getGmailClient(userId);
-      const projectId = this.configService.get<string>('GOOGLE_CLOUD_PROJECT_ID');
-      
+      const projectId = this.configService.get<string>(
+        'GOOGLE_CLOUD_PROJECT_ID',
+      );
+
       if (!projectId) {
         throw new Error('GOOGLE_CLOUD_PROJECT_ID not configured');
       }
@@ -64,15 +68,22 @@ export class GmailWebhookService {
         where: { id: userId },
         data: {
           gmailHistoryId: String(historyId),
-          gmailWatchExpiration: expiration ? new Date(parseInt(expiration)) : null,
+          gmailWatchExpiration: expiration
+            ? new Date(parseInt(expiration))
+            : null,
         },
       });
 
       this.logger.log(`✅ Push notifications enabled for user ${userId}`);
       this.logger.log(`   History ID: ${historyId}`);
-      this.logger.log(`   Expires: ${expiration ? new Date(parseInt(expiration)).toISOString() : 'N/A'}`);
+      this.logger.log(
+        `   Expires: ${expiration ? new Date(parseInt(expiration)).toISOString() : 'N/A'}`,
+      );
     } catch (error) {
-      this.logger.error(`Failed to enable push notifications for user ${userId}:`, error.message);
+      this.logger.error(
+        `Failed to enable push notifications for user ${userId}:`,
+        error.message,
+      );
       throw error;
     }
   }
@@ -83,7 +94,7 @@ export class GmailWebhookService {
   async disablePushNotifications(userId: string): Promise<void> {
     try {
       const gmail = await this.gmailService.getGmailClient(userId);
-      
+
       await gmail.users.stop({
         userId: 'me',
       });
@@ -99,7 +110,10 @@ export class GmailWebhookService {
 
       this.logger.log(`✅ Push notifications disabled for user ${userId}`);
     } catch (error) {
-      this.logger.error(`Failed to disable push notifications for user ${userId}:`, error.message);
+      this.logger.error(
+        `Failed to disable push notifications for user ${userId}:`,
+        error.message,
+      );
       throw error;
     }
   }
@@ -108,7 +122,9 @@ export class GmailWebhookService {
    * Handle incoming webhook notification from Google Pub/Sub
    * This is called when Gmail sends a push notification
    */
-  async handleWebhookNotification(notification: GmailWebhookNotification): Promise<void> {
+  async handleWebhookNotification(
+    notification: GmailWebhookNotification,
+  ): Promise<void> {
     try {
       const { emailAddress, historyId } = notification;
 
@@ -127,7 +143,6 @@ export class GmailWebhookService {
 
       // Get history changes since last known historyId
       await this.processHistoryChanges(user.id, historyId);
-
     } catch (error) {
       this.logger.error('Error handling webhook notification:', error.message);
       throw error;
@@ -137,10 +152,13 @@ export class GmailWebhookService {
   /**
    * Process Gmail history changes to find new messages
    */
-  private async processHistoryChanges(userId: string, newHistoryId: string): Promise<void> {
+  private async processHistoryChanges(
+    userId: string,
+    newHistoryId: string,
+  ): Promise<void> {
     try {
       const gmail = await this.gmailService.getGmailClient(userId);
-      
+
       // Get last known history ID from database
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -152,15 +170,17 @@ export class GmailWebhookService {
       if (!startHistoryId) {
         this.logger.log(`ℹ️  No previous history ID found for user ${userId}`);
         this.logger.log(`   Setting initial history ID to: ${newHistoryId}`);
-        
+
         // Just update the history ID and wait for the next notification
         // This avoids fetching old messages on first setup
         await this.prisma.user.update({
           where: { id: userId },
           data: { gmailHistoryId: String(newHistoryId) },
         });
-        
-        this.logger.log(`✅ History ID initialized. Will process messages from next notification.`);
+
+        this.logger.log(
+          `✅ History ID initialized. Will process messages from next notification.`,
+        );
         return;
       }
 
@@ -181,7 +201,9 @@ export class GmailWebhookService {
         // Boundary fallback: try requesting from previous history id (off-by-one safety)
         try {
           const minusOne = (BigInt(startHistoryId) - 1n).toString();
-          this.logger.log(`   Trying boundary fallback with startHistoryId-1: ${minusOne}`);
+          this.logger.log(
+            `   Trying boundary fallback with startHistoryId-1: ${minusOne}`,
+          );
           const response2 = await gmail.users.history.list({
             userId: 'me',
             startHistoryId: minusOne,
@@ -189,10 +211,14 @@ export class GmailWebhookService {
           });
           const history2 = response2.data.history || [];
           if (history2.length > 0) {
-            this.logger.log(`📬 Boundary fallback found ${history2.length} history record(s)`);
+            this.logger.log(
+              `📬 Boundary fallback found ${history2.length} history record(s)`,
+            );
             for (const record of history2) {
               if (record.messagesAdded) {
-                this.logger.log(`   Processing ${record.messagesAdded.length} new message(s) [boundary]`);
+                this.logger.log(
+                  `   Processing ${record.messagesAdded.length} new message(s) [boundary]`,
+                );
                 for (const added of record.messagesAdded) {
                   if (added.message) {
                     await this.handleNewMessage(userId, added.message);
@@ -222,7 +248,9 @@ export class GmailWebhookService {
       // Process each history record
       for (const record of history) {
         if (record.messagesAdded) {
-          this.logger.log(`   Processing ${record.messagesAdded.length} new message(s)`);
+          this.logger.log(
+            `   Processing ${record.messagesAdded.length} new message(s)`,
+          );
           for (const added of record.messagesAdded) {
             if (added.message) {
               await this.handleNewMessage(userId, added.message);
@@ -237,7 +265,6 @@ export class GmailWebhookService {
         where: { id: userId },
         data: { gmailHistoryId: String(newHistoryId) },
       });
-
     } catch (error) {
       this.logger.error('Error processing history changes:', error.message);
       throw error;
@@ -248,9 +275,14 @@ export class GmailWebhookService {
    * Fallback: scan recent INBOX messages and process those that belong to known threads
    * Useful when history listing returns empty
    */
-  private async processRecentInboxFallback(userId: string, gmail: gmail_v1.Gmail): Promise<void> {
+  private async processRecentInboxFallback(
+    userId: string,
+    gmail: gmail_v1.Gmail,
+  ): Promise<void> {
     try {
-      this.logger.log('🔎 Fallback: scanning recent INBOX messages for known threads');
+      this.logger.log(
+        '🔎 Fallback: scanning recent INBOX messages for known threads',
+      );
       const list = await gmail.users.messages.list({
         userId: 'me',
         labelIds: ['INBOX'],
@@ -268,21 +300,31 @@ export class GmailWebhookService {
         if (!ref.id) continue;
 
         // Skip if message already in DB
-        const existsByMsg = await this.prisma.email.findFirst({ where: { gmailMessageId: ref.id } });
+        const existsByMsg = await this.prisma.email.findFirst({
+          where: { gmailMessageId: ref.id },
+        });
         if (existsByMsg) {
           continue;
         }
 
         // Fetch full message to get threadId
-        const full = await gmail.users.messages.get({ userId: 'me', id: ref.id, format: 'full' });
+        const full = await gmail.users.messages.get({
+          userId: 'me',
+          id: ref.id,
+          format: 'full',
+        });
         const msg = full.data;
         if (!msg.threadId) continue;
 
         // Only process if this thread exists in our DB (reply to a platform-sent email)
-        const existsByThread = await this.prisma.email.findFirst({ where: { gmailThreadId: msg.threadId } });
+        const existsByThread = await this.prisma.email.findFirst({
+          where: { gmailThreadId: msg.threadId },
+        });
         if (!existsByThread) continue;
 
-        this.logger.log(`   Fallback processing message ${ref.id} in thread ${msg.threadId}`);
+        this.logger.log(
+          `   Fallback processing message ${ref.id} in thread ${msg.threadId}`,
+        );
         await this.handleNewMessage(userId, msg);
       }
     } catch (error) {
@@ -294,7 +336,10 @@ export class GmailWebhookService {
    * Handle a new message (email received)
    * THIS IS WHERE YOU ADD YOUR CUSTOM LOGIC
    */
-  private async handleNewMessage(userId: string, message: gmail_v1.Schema$Message): Promise<void> {
+  private async handleNewMessage(
+    userId: string,
+    message: gmail_v1.Schema$Message,
+  ): Promise<void> {
     try {
       const { id, threadId } = message;
 
@@ -331,18 +376,25 @@ export class GmailWebhookService {
 
       // Check if this message is from the user themselves (skip if so)
       if (user?.gmailEmail && parsedMessage.from.includes(user.gmailEmail)) {
-        this.logger.log(`⏭️  Message is from user (${user.gmailEmail}) - skipping reply generation`);
+        this.logger.log(
+          `⏭️  Message is from user (${user.gmailEmail}) - skipping reply generation`,
+        );
         return;
       }
 
       // Optional: Log-only mode for quick debugging (no DB writes, no AI)
-      const logOnly = (this.configService.get<string>('GMAIL_WEBHOOK_LOG_ONLY') || '').toLowerCase() === 'true';
+      const logOnly =
+        (
+          this.configService.get<string>('GMAIL_WEBHOOK_LOG_ONLY') || ''
+        ).toLowerCase() === 'true';
       if (logOnly) {
         this.logger.log('=== INBOUND EMAIL (LOG-ONLY MODE) ===');
         this.logger.log(`From: ${parsedMessage.from}`);
         this.logger.log(`To: ${parsedMessage.to}`);
         this.logger.log(`Subject: ${parsedMessage.subject}`);
-        this.logger.log(`Date: ${parsedMessage.date?.toISOString?.() || parsedMessage.date}`);
+        this.logger.log(
+          `Date: ${parsedMessage.date?.toISOString?.() || parsedMessage.date}`,
+        );
         const bodyPreview = (parsedMessage.body || '').slice(0, 1200);
         this.logger.log('Body (truncated to 1200 chars):');
         this.logger.log(bodyPreview || '(empty)');
@@ -352,17 +404,22 @@ export class GmailWebhookService {
 
       // If thread not in DB, ignore (only process replies to our threads)
       if (!existingEmail) {
-        this.logger.log(`⏭️  Thread ${threadId} not found in DB. Ignoring inbound message.`);
+        this.logger.log(
+          `⏭️  Thread ${threadId} not found in DB. Ignoring inbound message.`,
+        );
         return;
       }
 
-      this.logger.log(`✅ Thread ${threadId} found in emails table - processing message`);
+      this.logger.log(
+        `✅ Thread ${threadId} found in emails table - processing message`,
+      );
 
-      this.logger.log(`✅ Message is from external party - processing as reply`);
+      this.logger.log(
+        `✅ Message is from external party - processing as reply`,
+      );
 
       // 🎯 YOUR CUSTOM LOGIC HERE
       await this.executeCustomHandler(userId, parsedMessage);
-
     } catch (error) {
       this.logger.error('Error handling new message:', error.message);
     }
@@ -372,7 +429,10 @@ export class GmailWebhookService {
    * Execute custom handler when email is received
    * ADD YOUR BUSINESS LOGIC HERE
    */
-  private async executeCustomHandler(userId: string, message: any): Promise<void> {
+  private async executeCustomHandler(
+    userId: string,
+    message: any,
+  ): Promise<void> {
     this.logger.log('🎯 Executing custom handler for new email');
 
     // Since we already filtered for threads that exist in our database,
@@ -422,13 +482,15 @@ export class GmailWebhookService {
         // Update original email status to 'replied'
         await this.prisma.email.update({
           where: { id: originalEmail.id },
-          data: { 
+          data: {
             status: 'replied',
             repliedAt: new Date(),
           },
         });
 
-        this.logger.log(`✅ Updated email ${originalEmail.id} status to 'replied'`);
+        this.logger.log(
+          `✅ Updated email ${originalEmail.id} status to 'replied'`,
+        );
 
         const sanitizedBody = this.sanitizeReplyBody(message.body || '');
         const normalizedMessage = { ...message, body: sanitizedBody };
@@ -463,7 +525,9 @@ export class GmailWebhookService {
           },
         });
 
-        this.logger.log(`✅ Saved reply email to database with ID: ${replyEmail.id}`);
+        this.logger.log(
+          `✅ Saved reply email to database with ID: ${replyEmail.id}`,
+        );
         this.logger.log(`   Parent Email ID: ${originalEmail.id}`);
         this.logger.log(`   From: ${message.from}`);
 
@@ -477,8 +541,6 @@ export class GmailWebhookService {
           userId,
           replyNotification,
         );
-
-
 
         // Generate AI response using full conversation history
         await this.generateResponseForReply(
@@ -509,7 +571,12 @@ export class GmailWebhookService {
   /**
    * Generate AI response for received email reply
    */
-  private async generateResponseForReply(userId: string, receivedMessage: any, originalEmail: any, replyEmailId: string): Promise<void> {
+  private async generateResponseForReply(
+    userId: string,
+    receivedMessage: any,
+    originalEmail: any,
+    replyEmailId: string,
+  ): Promise<void> {
     this.logger.log('🤖 Generating AI response for email reply');
 
     try {
@@ -523,10 +590,12 @@ export class GmailWebhookService {
         },
       });
 
-      this.logger.log(`📧 Found ${threadEmails.length} emails in thread history`);
+      this.logger.log(
+        `📧 Found ${threadEmails.length} emails in thread history`,
+      );
 
       // Build conversation history for AI context
-      const conversationHistory = threadEmails.map(email => ({
+      const conversationHistory = threadEmails.map((email) => ({
         subject: email.subject,
         body: email.body,
         from: email.recipientEmail,
@@ -553,15 +622,16 @@ export class GmailWebhookService {
       };
 
       // Generate AI response
-      const generatedResponse = await this.emailGenerationService.generateEmailReply(
-        {
-          subject: receivedMessage.subject,
-          body: receivedMessage.body,
-          from: receivedMessage.from,
-        },
-        conversationHistory,
-        context,
-      );
+      const generatedResponse =
+        await this.emailGenerationService.generateEmailReply(
+          {
+            subject: receivedMessage.subject,
+            body: receivedMessage.body,
+            from: receivedMessage.from,
+          },
+          conversationHistory,
+          context,
+        );
 
       this.logger.log('🎉 AI RESPONSE GENERATED:');
       this.logger.log('========================');
@@ -575,7 +645,10 @@ export class GmailWebhookService {
       this.logger.log(generatedResponse.signature);
       this.logger.log('========================');
 
-      if (generatedResponse.suggestions && generatedResponse.suggestions.length > 0) {
+      if (
+        generatedResponse.suggestions &&
+        generatedResponse.suggestions.length > 0
+      ) {
         this.logger.log('💡 Suggestions:');
         generatedResponse.suggestions.forEach((suggestion, index) => {
           this.logger.log(`   ${index + 1}. ${suggestion}`);
@@ -584,7 +657,7 @@ export class GmailWebhookService {
 
       // Save the generated response as a draft in the database
       const fullEmailBody = `${generatedResponse.body}\n\n${generatedResponse.signature}`;
-      
+
       const draftEmail = await this.prisma.email.create({
         data: {
           workflowId: originalEmail.workflowId,
@@ -629,14 +702,17 @@ export class GmailWebhookService {
         });
         if (oldDrafts.length > 0) {
           await this.prisma.email.deleteMany({
-            where: { id: { in: oldDrafts.map(d => d.id) } },
+            where: { id: { in: oldDrafts.map((d) => d.id) } },
           });
-          this.logger.log(`🧹 Replaced ${oldDrafts.length} older draft(s) in thread ${receivedMessage.threadId}`);
+          this.logger.log(
+            `🧹 Replaced ${oldDrafts.length} older draft(s) in thread ${receivedMessage.threadId}`,
+          );
         }
       } catch (cleanupErr) {
-        this.logger.warn(`Could not cleanup older drafts for thread ${receivedMessage.threadId}: ${cleanupErr?.message || cleanupErr}`);
+        this.logger.warn(
+          `Could not cleanup older drafts for thread ${receivedMessage.threadId}: ${cleanupErr?.message || cleanupErr}`,
+        );
       }
-
     } catch (error) {
       this.logger.error('❌ Error generating AI response:', error.message);
       // Don't throw - we don't want to fail the webhook if AI generation fails
@@ -646,7 +722,10 @@ export class GmailWebhookService {
   /**
    * Handle reply to task-related email
    */
-  private async handleTaskEmailReply(taskId: string, message: any): Promise<void> {
+  private async handleTaskEmailReply(
+    taskId: string,
+    message: any,
+  ): Promise<void> {
     this.logger.log(`📋 Handling task email reply for task: ${taskId}`);
 
     try {
@@ -659,16 +738,15 @@ export class GmailWebhookService {
 
       // Example: Update task status based on reply
       // You can add more sophisticated logic here
-      
+
       // Create a note/comment about the reply
       this.logger.log(`✅ Vendor replied to task: ${task.name}`);
-      
+
       // You could:
       // - Update task status
       // - Create a notification
       // - Send to a queue for manual review
       // - Extract information from reply (using AI)
-      
     } catch (error) {
       this.logger.error('Error handling task email reply:', error.message);
     }
@@ -735,19 +813,22 @@ export class GmailWebhookService {
   /**
    * Handle email from contact
    */
-  private async handleContactEmail(userId: string, contactId: string, message: any): Promise<void> {
+  private async handleContactEmail(
+    userId: string,
+    contactId: string,
+    message: any,
+  ): Promise<void> {
     this.logger.log(`🏢 Handling contact email from contact: ${contactId}`);
 
     try {
       // Log contact communication
       this.logger.log(`Contact email - Subject: ${message.subject}`);
-      
+
       // You could:
       // - Update vendor communication log
       // - Parse email for important info (pricing, availability, etc.)
       // - Trigger alerts if keywords detected
       // - Update related tasks/events
-
     } catch (error) {
       this.logger.error('Error handling vendor email:', error.message);
     }
@@ -756,7 +837,10 @@ export class GmailWebhookService {
   /**
    * Update email status in database
    */
-  private async updateEmailStatus(threadId: string, messageId: string): Promise<void> {
+  private async updateEmailStatus(
+    threadId: string,
+    messageId: string,
+  ): Promise<void> {
     try {
       // Check if this message already exists in database
       const existingEmail = await this.prisma.email.findFirst({
@@ -767,7 +851,6 @@ export class GmailWebhookService {
         // This is a NEW email (not one we sent), could be stored if needed
         this.logger.log('This is a received email (not in our database)');
       }
-
     } catch (error) {
       this.logger.error('Error updating email status:', error.message);
     }
@@ -833,9 +916,11 @@ export class GmailWebhookService {
    */
   private parseMessage(message: gmail_v1.Schema$Message): any {
     const headers = message.payload?.headers || [];
-    
+
     const getHeader = (name: string) => {
-      const header = headers.find(h => h.name?.toLowerCase() === name.toLowerCase());
+      const header = headers.find(
+        (h) => h.name?.toLowerCase() === name.toLowerCase(),
+      );
       return header?.value || '';
     };
 
@@ -902,9 +987,10 @@ export class GmailWebhookService {
           .replace(/<hr[\s\S]*$/gi, '');
       } catch {}
       // Strip remaining tags to get plain text
-      text = text.replace(/<style[\s\S]*?<\/style>/gi, '')
-                 .replace(/<script[\s\S]*?<\/script>/gi, '')
-                 .replace(/<[^>]+>/g, ' ');
+      text = text
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<[^>]+>/g, ' ');
     }
 
     // Normalize line endings
@@ -996,14 +1082,16 @@ export class GmailWebhookService {
 
       const now = new Date();
       const expiration = user.gmailWatchExpiration;
-      const hoursUntilExpiration = (expiration.getTime() - now.getTime()) / (1000 * 60 * 60);
+      const hoursUntilExpiration =
+        (expiration.getTime() - now.getTime()) / (1000 * 60 * 60);
 
       // Renew if less than 24 hours until expiration
       if (hoursUntilExpiration < 24) {
-        this.logger.log(`⚠️  Watch expiring soon for user ${userId}, renewing...`);
+        this.logger.log(
+          `⚠️  Watch expiring soon for user ${userId}, renewing...`,
+        );
         await this.enablePushNotifications(userId);
       }
-
     } catch (error) {
       this.logger.error('Error renewing watch:', error.message);
     }

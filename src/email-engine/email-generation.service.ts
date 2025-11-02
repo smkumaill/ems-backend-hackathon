@@ -59,10 +59,14 @@ export class EmailGenerationService {
   }
 
   // Heuristic: strip common sign-offs if the model accidentally included a signature in the body
-  private extractSignatureFromBody(text: string): { clean: string; signature?: string } {
+  private extractSignatureFromBody(text: string): {
+    clean: string;
+    signature?: string;
+  } {
     if (!text) return { clean: text };
     const lines = text.replace(/\s+$/s, '').split(/\r?\n/);
-    const signoffRegex = /^(best( regards)?|regards|sincerely|kind regards|thanks|thank you|warm regards|cheers)\b[\s,]*$/i;
+    const signoffRegex =
+      /^(best( regards)?|regards|sincerely|kind regards|thanks|thank you|warm regards|cheers)\b[\s,]*$/i;
     let idx = -1;
     for (let i = lines.length - 1; i >= 0; i--) {
       if (signoffRegex.test(lines[i].trim())) {
@@ -93,8 +97,12 @@ export class EmailGenerationService {
     }
   }
 
-  private buildInquirySubject(eventName?: string, eventDate?: Date | string): string {
-    const name = eventName && `${eventName}`.trim().length > 0 ? eventName : '[EVENT]';
+  private buildInquirySubject(
+    eventName?: string,
+    eventDate?: Date | string,
+  ): string {
+    const name =
+      eventName && `${eventName}`.trim().length > 0 ? eventName : '[EVENT]';
     const dateStr = this.formatDateForSubject(eventDate);
     return `Inquiry for ${name} on ${dateStr}`;
   }
@@ -107,9 +115,15 @@ export class EmailGenerationService {
       context.stage,
     );
     const userPrompt = this.buildVenueInquiryPrompt(context);
-    const generated = await this.generateEmailWithStructuredOutput(systemPrompt, userPrompt);
+    const generated = await this.generateEmailWithStructuredOutput(
+      systemPrompt,
+      userPrompt,
+    );
     // Enforce subject format: "Inquiry for {event} on {date}"
-    generated.subject = this.buildInquirySubject(context.eventName, context.eventDate);
+    generated.subject = this.buildInquirySubject(
+      context.eventName,
+      context.eventDate,
+    );
     return generated;
   }
 
@@ -170,7 +184,10 @@ FORMATTING REQUIREMENTS (CRITICAL):
     this.logger.log('--- USER PROMPT ---');
     this.logger.log(userPrompt);
     this.logger.log('==========================================');
-    const template = await this.generateTemplateWithStructuredOutput(systemPrompt, userPrompt);
+    const template = await this.generateTemplateWithStructuredOutput(
+      systemPrompt,
+      userPrompt,
+    );
     // Enforce subject for venue inquiry templates
     if (templateType === 'venue-inquiry') {
       if (context && (context.eventName || context.eventDate)) {
@@ -181,7 +198,8 @@ FORMATTING REQUIREMENTS (CRITICAL):
         );
       } else {
         // Fall back to placeholders if no event context available
-        template.subjectTemplate = 'Inquiry for {{EVENT_NAME}} on {{EVENT_DATE}}';
+        template.subjectTemplate =
+          'Inquiry for {{EVENT_NAME}} on {{EVENT_DATE}}';
       }
     }
     return template;
@@ -220,7 +238,8 @@ FORMATTING REQUIREMENTS (CRITICAL):
                 },
                 tone: {
                   type: 'string',
-                  description: 'The tone of the email (professional, friendly, formal, etc.)',
+                  description:
+                    'The tone of the email (professional, friendly, formal, etc.)',
                 },
                 suggestions: {
                   type: 'array',
@@ -242,11 +261,13 @@ FORMATTING REQUIREMENTS (CRITICAL):
       if (!content) {
         throw new Error('No content returned from OpenAI');
       }
-      
+
       const parsedContent = JSON.parse(content);
 
       // Safety net: ensure no signature leaks into the body
-      const bodySanitized = this.extractSignatureFromBody(parsedContent.body || '');
+      const bodySanitized = this.extractSignatureFromBody(
+        parsedContent.body || '',
+      );
       if (bodySanitized.signature && !parsedContent.signature) {
         parsedContent.signature = bodySanitized.signature;
       }
@@ -382,7 +403,14 @@ IMPORTANT:
                   description: 'The recommended tone for this template',
                 },
               },
-              required: ['subjectTemplate', 'bodyTemplate', 'signatureTemplate', 'placeholders', 'instructions', 'tone'],
+              required: [
+                'subjectTemplate',
+                'bodyTemplate',
+                'signatureTemplate',
+                'placeholders',
+                'instructions',
+                'tone',
+              ],
               additionalProperties: false,
             },
           },
@@ -394,11 +422,13 @@ IMPORTANT:
       if (!content) {
         throw new Error('No content returned from OpenAI');
       }
-      
+
       const parsedContent = JSON.parse(content);
 
       // Safety net for templates: keep signatures out of bodyTemplate
-      const bodySanitized = this.extractSignatureFromBody(parsedContent.bodyTemplate || '');
+      const bodySanitized = this.extractSignatureFromBody(
+        parsedContent.bodyTemplate || '',
+      );
       if (bodySanitized.signature) {
         parsedContent.signatureTemplate = parsedContent.signatureTemplate
           ? `${parsedContent.signatureTemplate}\n${bodySanitized.signature}`
@@ -429,7 +459,7 @@ Body behavior:
 - If sender information is provided in the user prompt, incorporate the sender's actual name (and company if provided) in the bodyTemplate intro line (e.g., "My name is Alice from EventCo"), but do not include email or phone in the body.
 - If sender information is not provided, use placeholders (e.g., {{SENDER_NAME}}, {{SENDER_COMPANY}}) where appropriate in the bodyTemplate.
 IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
-      
+
       'attendee-invitation': `You are creating an email template for event invitations. 
 Create a warm, professional template with placeholders for event details and recipient information. 
 Use placeholders like {{ATTENDEE_NAME}}, {{EVENT_NAME}}, {{EVENT_DATE}}, etc. Make it engaging and welcoming.
@@ -442,7 +472,7 @@ Body behavior:
 - If sender information is provided in the user prompt, incorporate the sender's actual name (and company if provided) in the bodyTemplate intro, but do not include email or phone in the body.
 - If sender information is not provided, use placeholders for sender references where appropriate in the bodyTemplate.
 IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
-      
+
       'follow-up': `You are creating a follow-up email template. 
 Create a polite, professional template that can be used to follow up on previous communications. 
 Include placeholders for context and original communication details.
@@ -455,8 +485,8 @@ Body behavior:
 - If sender information is provided in the user prompt, incorporate the sender's actual name (and company if provided) in the bodyTemplate intro, but do not include email or phone in the body.
 - If sender information is not provided, use placeholders for sender references where appropriate in the bodyTemplate.
 IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
-      
-      'negotiation': `You are creating a negotiation email template. 
+
+      negotiation: `You are creating a negotiation email template. 
 Create a professional template for discussing terms, pricing, or requirements. 
 Include placeholders for specific negotiation points and constraints.
 Generate separate body and signature templates.
@@ -468,7 +498,7 @@ Body behavior:
 - If sender information is provided in the user prompt, incorporate the sender's actual name (and company if provided) in the bodyTemplate intro, but do not include email or phone in the body.
 - If sender information is not provided, use placeholders for sender references where appropriate in the bodyTemplate.
 IMPORTANT: Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.`,
-      
+
       'final-confirmation': `You are creating a final confirmation email template. 
 Create a clear, professional template for confirming final arrangements and details. 
 Include placeholders for all important confirmation details.
@@ -534,7 +564,8 @@ Details:\n\n`;
     ) {
       prompt += `\n=== SENDER INFORMATION ===\n`;
       if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-      if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+      if (context.senderCompany)
+        prompt += `Company: ${context.senderCompany}\n`;
       if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
       if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
       prompt += `\nSignature Requirements:\n`;
@@ -588,7 +619,8 @@ Details:\n\n`;
     ) {
       prompt += `\n=== SENDER INFORMATION ===\n`;
       if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-      if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+      if (context.senderCompany)
+        prompt += `Company: ${context.senderCompany}\n`;
       if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
       if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
       prompt += `\nSignature Requirements:\n`;
@@ -600,28 +632,40 @@ Details:\n\n`;
     return prompt;
   }
 
-  private buildTemplatePrompt(templateType: string, context?: Partial<EmailGenerationContext>): string {
+  private buildTemplatePrompt(
+    templateType: string,
+    context?: Partial<EmailGenerationContext>,
+  ): string {
     let prompt = `Generate a ready-to-use email template for ${templateType}.\n\n`;
-    
-    if (context && (context.eventName || context.city || context.attendeeCount)) {
+
+    if (
+      context &&
+      (context.eventName || context.city || context.attendeeCount)
+    ) {
       // If we have specific event context, generate a contextual template
       prompt += `IMPORTANT: You are generating a template specifically FOR THIS EVENT. Use the ACTUAL event details provided below in the template.\n\n`;
       prompt += `Event Information (USE THESE ACTUAL VALUES):\n`;
-      
-      if (context.eventName) prompt += `- Event Name: "${context.eventName}" (use this exact name in the template)\n`;
-      if (context.eventDate) prompt += `- Event Date: ${new Date(context.eventDate).toLocaleDateString()} (use this exact date)\n`;
+
+      if (context.eventName)
+        prompt += `- Event Name: "${context.eventName}" (use this exact name in the template)\n`;
+      if (context.eventDate)
+        prompt += `- Event Date: ${new Date(context.eventDate).toLocaleDateString()} (use this exact date)\n`;
       if (context.startTime) prompt += `- Start Time: ${context.startTime}\n`;
       if (context.endTime) prompt += `- End Time: ${context.endTime}\n`;
-      if (context.city) prompt += `- City: "${context.city}" (use this exact city)\n`;
-      if (context.venue) prompt += `- Venue: "${context.venue}" (use this exact venue name)\n`;
-      if (context.attendeeCount) prompt += `- Expected Attendees: ${context.attendeeCount} (use this exact number)\n`;
+      if (context.city)
+        prompt += `- City: "${context.city}" (use this exact city)\n`;
+      if (context.venue)
+        prompt += `- Venue: "${context.venue}" (use this exact venue name)\n`;
+      if (context.attendeeCount)
+        prompt += `- Expected Attendees: ${context.attendeeCount} (use this exact number)\n`;
       if (context.details) prompt += `- Event Details: ${context.details}\n`;
-      
+
       if (context.taskName) prompt += `- Task: ${context.taskName}\n`;
       if (context.taskType) prompt += `- Task Type: ${context.taskType}\n`;
       if (context.budget) prompt += `- Budget: ${context.budget}\n`;
-      if (context.foodPreferences) prompt += `- Food Preferences: ${context.foodPreferences}\n`;
-      
+      if (context.foodPreferences)
+        prompt += `- Food Preferences: ${context.foodPreferences}\n`;
+
       prompt += `\nThe template should:\n`;
       prompt += `- Use ONLY placeholders for variable information like: {{RECIPIENT_NAME}}, {{RECIPIENT_COMPANY}}, {{SENDER_NAME}}, {{SENDER_TITLE}}, {{SENDER_COMPANY}}, {{SENDER_EMAIL}}, {{SENDER_PHONE}}\n`;
       prompt += `- Use the ACTUAL event details provided above (event name, date, city, venue, attendee count) - DO NOT make these placeholders\n`;
@@ -630,9 +674,14 @@ Details:\n\n`;
       prompt += `- Match the formality level appropriate for this event\n`;
       prompt += `- Generate separate body and signature templates\n`;
       prompt += `- Write in plain text format without markdown\n`;
-      
+
       // Sender usage rules for bodyTemplate
-      if (context.senderName || context.senderCompany || context.senderEmail || context.senderPhone) {
+      if (
+        context.senderName ||
+        context.senderCompany ||
+        context.senderEmail ||
+        context.senderPhone
+      ) {
         prompt += `\nBody Template Rules (Sender Info Provided):\n`;
         prompt += `- Incorporate the sender's actual name (and company if provided) directly in the bodyTemplate intro (e.g., "My name is ${context.senderName || '[Name]'}${context.senderCompany ? ' from ' + context.senderCompany : ''}").\n`;
         prompt += `- Do NOT include email or phone in the bodyTemplate; those belong in the signatureTemplate.\n`;
@@ -654,7 +703,13 @@ Details:\n\n`;
       prompt += `- Write in plain text format without markdown\n`;
 
       // Sender usage rules for bodyTemplate
-      if (context && (context.senderName || context.senderCompany || context.senderEmail || context.senderPhone)) {
+      if (
+        context &&
+        (context.senderName ||
+          context.senderCompany ||
+          context.senderEmail ||
+          context.senderPhone)
+      ) {
         prompt += `\nBody Template Rules (Sender Info Provided):\n`;
         prompt += `- Incorporate the sender's actual name (and company if provided) directly in the bodyTemplate intro.\n`;
         prompt += `- Do NOT include email or phone in the bodyTemplate; those belong in the signatureTemplate.\n`;
@@ -667,10 +722,17 @@ Details:\n\n`;
     }
 
     // Sender information section (if provided) to control signatureTemplate behavior
-    if (context && (context.senderName || context.senderCompany || context.senderEmail || context.senderPhone)) {
+    if (
+      context &&
+      (context.senderName ||
+        context.senderCompany ||
+        context.senderEmail ||
+        context.senderPhone)
+    ) {
       prompt += `\n=== SENDER INFORMATION ===\n`;
       if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-      if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+      if (context.senderCompany)
+        prompt += `Company: ${context.senderCompany}\n`;
       if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
       if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
       prompt += `\nSignature Template Rules:\n`;
@@ -716,7 +778,8 @@ Details:\n\n`;
     ) {
       prompt += `\n\n=== SENDER INFORMATION ===\n`;
       if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-      if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+      if (context.senderCompany)
+        prompt += `Company: ${context.senderCompany}\n`;
       if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
       if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
       prompt += `\nSignature Requirements:\n`;
@@ -762,7 +825,8 @@ Details:\n\n`;
     ) {
       prompt += `\n=== SENDER INFORMATION ===\n`;
       if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-      if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+      if (context.senderCompany)
+        prompt += `Company: ${context.senderCompany}\n`;
       if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
       if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
       prompt += `\nSignature Requirements:\n`;
@@ -806,7 +870,8 @@ Details:\n\n`;
                 },
                 signature: {
                   type: 'string',
-                  description: 'Personalized signature block based on sender info (optional)',
+                  description:
+                    'Personalized signature block based on sender info (optional)',
                 },
               },
               required: ['subject', 'body'],
@@ -865,7 +930,11 @@ IMPORTANT:
 - Write in plain text format without markdown formatting. Do NOT use bold (**text**), italics, bullet points, or any markdown syntax.
 - Use simple line breaks and spacing for readability.`;
 
-    const userPrompt = this.buildReplyPrompt(receivedEmail, conversationHistory, context);
+    const userPrompt = this.buildReplyPrompt(
+      receivedEmail,
+      conversationHistory,
+      context,
+    );
 
     this.logger.log('=== GENERATING EMAIL REPLY ===');
     this.logger.log('--- SYSTEM PROMPT ---');
@@ -912,12 +981,14 @@ IMPORTANT:
     if (context) {
       prompt += '=== EVENT CONTEXT ===\n\n';
       if (context.eventName) prompt += `Event Name: ${context.eventName}\n`;
-      if (context.eventDate) prompt += `Event Date: ${context.eventDate.toLocaleDateString()}\n`;
+      if (context.eventDate)
+        prompt += `Event Date: ${context.eventDate.toLocaleDateString()}\n`;
       if (context.startTime) prompt += `Start Time: ${context.startTime}\n`;
       if (context.endTime) prompt += `End Time: ${context.endTime}\n`;
       if (context.city) prompt += `City: ${context.city}\n`;
       if (context.venue) prompt += `Venue: ${context.venue}\n`;
-      if (context.attendeeCount) prompt += `Expected Attendees: ${context.attendeeCount}\n`;
+      if (context.attendeeCount)
+        prompt += `Expected Attendees: ${context.attendeeCount}\n`;
       if (context.taskName) prompt += `Task: ${context.taskName}\n`;
       if (context.taskType) prompt += `Task Type: ${context.taskType}\n`;
       if (context.budget) prompt += `Budget: ${context.budget}\n`;
@@ -932,7 +1003,8 @@ IMPORTANT:
       ) {
         prompt += '=== SENDER INFORMATION ===\n';
         if (context.senderName) prompt += `Name: ${context.senderName}\n`;
-        if (context.senderCompany) prompt += `Company: ${context.senderCompany}\n`;
+        if (context.senderCompany)
+          prompt += `Company: ${context.senderCompany}\n`;
         if (context.senderEmail) prompt += `Email: ${context.senderEmail}\n`;
         if (context.senderPhone) prompt += `Phone: ${context.senderPhone}\n`;
         prompt += `\nSignature Requirements:\n`;

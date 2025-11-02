@@ -12,4 +12,3 @@ export class LoginDto {
   @MaxLength(128)
   password!: string;
 }
-

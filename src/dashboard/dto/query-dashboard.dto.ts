@@ -11,21 +11,21 @@ export enum TimeRange {
 }
 
 export class QueryDashboardDto {
-  @ApiProperty({ 
+  @ApiProperty({
     description: 'Time range for statistics',
     enum: TimeRange,
     required: false,
-    default: TimeRange.ALL_TIME
+    default: TimeRange.ALL_TIME,
   })
   @IsOptional()
   @IsEnum(TimeRange)
   timeRange?: TimeRange = TimeRange.ALL_TIME;
 
-  @ApiProperty({ 
+  @ApiProperty({
     description: 'Limit for recent items in lists',
     required: false,
     default: 5,
-    minimum: 1
+    minimum: 1,
   })
   @IsOptional()
   @Type(() => Number)
@@ -33,18 +33,18 @@ export class QueryDashboardDto {
   @Min(1)
   recentLimit?: number = 5;
 
-  @ApiProperty({ 
+  @ApiProperty({
     description: 'Include detailed breakdowns',
     required: false,
-    default: true
+    default: true,
   })
   @IsOptional()
   includeBreakdowns?: boolean = true;
 
-  @ApiProperty({ 
+  @ApiProperty({
     description: 'Include activity timeline',
     required: false,
-    default: true
+    default: true,
   })
   @IsOptional()
   includeActivity?: boolean = true;

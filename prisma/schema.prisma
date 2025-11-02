@@ -157,6 +157,8 @@ model Workflow {
   isActive            Boolean                      @default(true)
   stages              WorkflowStage[]
   communicationStages WorkflowCommunicationStage[]
+  // Custom dynamic fields associated with this workflow
+  customFields        WorkflowField[]
   tasks               Task[]
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
@@ -208,12 +210,56 @@ model Task {
   taskEmailTemplates   TaskEmailTemplate[] // Templates associated with this task
   stageHistory         TaskStageHistory[] // History of stage transitions
   threadStageDecisions EmailThreadStageDecision[]
+  // Dynamic custom field values for this task
+  fieldValues          TaskFieldValue[]
   createdAt            DateTime                   @default(now())
   updatedAt            DateTime                   @updatedAt
 
   @@index([workflowId])
   @@index([currentStageId])
   @@map("tasks")
+}
+
+// Dynamic Workflow Custom Fields
+model WorkflowField {
+  id           String   @id @default(uuid())
+  workflowId   String
+  workflow     Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  // Field definition
+  fieldName    String
+  fieldLabel   String
+  fieldType    String   // e.g., text, number, boolean, select, multiselect, date, datetime, email, phone, url
+  isRequired   Boolean  @default(false)
+  defaultValue String?
+  options      Json?
+  validation   Json?
+  helpText     String?
+  order        Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workflowId, fieldName], name: "workflowId_fieldName")
+  @@index([workflowId])
+  @@map("workflow_fields")
+}
+
+// Values for dynamic fields set on tasks
+model TaskFieldValue {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  fieldName String
+  value     String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([taskId, fieldName], name: "taskId_fieldName")
+  @@index([taskId])
+  @@map("task_field_values")
 }
 
 model TaskStageHistory {

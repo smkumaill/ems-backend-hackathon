@@ -21,8 +21,8 @@ export class SendPersonalizedEmailDto {
     example: {
       subject: 'Venue Inquiry for {{EVENT_NAME}}',
       body: 'Dear {{RECIPIENT_NAME}}, we are looking for...',
-      signature: 'Best regards, {{SENDER_NAME}}'
-    }
+      signature: 'Best regards, {{SENDER_NAME}}',
+    },
   })
   @IsObject()
   template: {
@@ -33,7 +33,7 @@ export class SendPersonalizedEmailDto {
 
   @ApiPropertyOptional({
     description: 'Additional context for personalization',
-    example: { senderName: 'John Doe', senderCompany: 'Event Corp' }
+    example: { senderName: 'John Doe', senderCompany: 'Event Corp' },
   })
   @IsOptional()
   @IsObject()

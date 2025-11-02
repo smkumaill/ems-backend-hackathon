@@ -97,7 +97,7 @@ export class EventsService {
               },
             },
             currentStage: true,
-            
+
             taskContacts: {
               include: {
                 contact: true,

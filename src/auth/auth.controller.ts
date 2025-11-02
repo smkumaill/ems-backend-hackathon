@@ -70,9 +70,7 @@ export class AuthController {
 
   @Post('logout')
   @ApiOperation({ summary: 'Revoke refresh token and logout user' })
-  async logout(
-    @Body() dto: RefreshTokenDto,
-  ): Promise<{ success: boolean }> {
+  async logout(@Body() dto: RefreshTokenDto): Promise<{ success: boolean }> {
     return this.authService.logout(dto.refreshToken);
   }
 
@@ -83,7 +81,9 @@ export class AuthController {
   async me(@Req() req: Request) {
     const user = this.getRequestWithUser(req).user;
     if (!user) {
-      throw new UnauthorizedException('Unable to retrieve your profile. Please log in again.');
+      throw new UnauthorizedException(
+        'Unable to retrieve your profile. Please log in again.',
+      );
     }
     return user;
   }
@@ -95,7 +95,9 @@ export class AuthController {
   async sessions(@Req() req: Request) {
     const user = this.getRequestWithUser(req).user;
     if (!user?.id) {
-      throw new UnauthorizedException('Unable to retrieve sessions. Please log in again.');
+      throw new UnauthorizedException(
+        'Unable to retrieve sessions. Please log in again.',
+      );
     }
     return this.authService.getActiveSessions(user.id);
   }
@@ -107,7 +109,9 @@ export class AuthController {
   async revokeSession(@Param('id') sessionId: string, @Req() req: Request) {
     const user = this.getRequestWithUser(req).user;
     if (!user?.id) {
-      throw new UnauthorizedException('Unable to revoke session. Please log in again.');
+      throw new UnauthorizedException(
+        'Unable to revoke session. Please log in again.',
+      );
     }
     return this.authService.revokeSession(user.id, sessionId);
   }

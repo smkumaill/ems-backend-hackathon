@@ -83,7 +83,10 @@ export class NotificationsGateway
     this.logActiveClients();
   }
 
-  emitEmailNotification(userId: string, payload: EmailNotificationPayload): void {
+  emitEmailNotification(
+    userId: string,
+    payload: EmailNotificationPayload,
+  ): void {
     const sockets = this.clients.get(userId);
     if (!sockets || sockets.size === 0) {
       this.logger.warn(
@@ -199,8 +202,6 @@ export class NotificationsGateway
     const summary = Array.from(this.clients.entries()).map(
       ([userId, sockets]) => `${userId}:${sockets.size}`,
     );
-    this.logger.log(
-      `Active websocket clients -> ${summary.join(' | ')}`,
-    );
+    this.logger.log(`Active websocket clients -> ${summary.join(' | ')}`);
   }
 }

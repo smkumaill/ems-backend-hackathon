@@ -11,7 +11,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { AutomationModule } from '../automation/automation.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, AuthModule, NotificationsModule, AutomationModule],
+  imports: [
+    ConfigModule,
+    PrismaModule,
+    AuthModule,
+    NotificationsModule,
+    AutomationModule,
+  ],
   providers: [GmailService, GmailWebhookService, EmailGenerationService],
   controllers: [GmailController, GmailWebhookController],
   exports: [GmailService, GmailWebhookService],

@@ -12,7 +12,13 @@ import {
   UseGuards,
   Req,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiQuery,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { VendorsService } from './vendors.service';
 import { CreateVendorDto } from './dto/create-vendor.dto';
 import { UpdateVendorDto } from './dto/update-vendor.dto';
@@ -35,7 +41,10 @@ export class VendorsController {
   @Post()
   @ApiOperation({ summary: 'Create a new vendor' })
   @ApiResponse({ status: 201, description: 'Vendor created successfully' })
-  create(@Body() createVendorDto: CreateVendorDto, @Req() req: AuthenticatedRequest) {
+  create(
+    @Body() createVendorDto: CreateVendorDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.vendorsService.create(req.user.id, createVendorDto);
   }
 

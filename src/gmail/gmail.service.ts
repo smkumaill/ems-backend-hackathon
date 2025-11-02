@@ -9,6 +9,7 @@ import { Email as EmailModel } from '@prisma/client';
 
 import * as dns from 'node:dns';
 import * as https from 'node:https';
+import type { LookupFunction } from 'node:net';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 
 export interface GmailMessage {
@@ -51,8 +52,6 @@ export interface SendEmailOptions {
 export class GmailService {
   private readonly logger = new Logger(GmailService.name);
   private oauth2Client!: OAuth2Client;
-
-  // Reuse one Agent for the process to enable keep-alive and IPv4 lookup
   private readonly httpsAgent: https.Agent;
 
   constructor(
@@ -60,60 +59,78 @@ export class GmailService {
     private prisma: PrismaService,
     private readonly automationService: AutomationService,
   ) {
-    // 1) Prefer IPv4 globally (Node >=16.14)
+    // Prefer IPv4 globally when both A/AAAA exist
     try {
-      // 'ipv4first' keeps OS order but prefers IPv4 when both are available
       dns.setDefaultResultOrder('ipv4first');
       this.logger.log('🌐 DNS result order set to ipv4first');
     } catch {
-      // Older Node — ignore; we’ll still force IPv4 via Agent.lookup below
+      // Older Node — ignore
     }
 
-    // 2) Build a single, shared HTTPS agent (IPv4 + keep-alive + optional proxy)
+    // Build a shared HTTPS agent (IPv4 + keep-alive; proxy-aware)
     this.httpsAgent = this.buildHttpsAgent();
 
-    // 3) Apply the agent to all googleapis requests (gaxios under the hood)
+    // Make all googleapis (gaxios) use our agent
     google.options({ agent: this.httpsAgent });
 
-    // 4) Init OAuth client that also uses this agent
+    // Init OAuth client that uses the same agent for token calls
     this.initializeOAuth2Client();
   }
 
-  /** Create an HTTPS agent that:
-   *  - forces IPv4 resolution,
-   *  - uses keep-alive to reduce SNAT usage,
-   *  - respects HTTPS_PROXY/HTTP_PROXY if set.
+  /**
+   * HTTPS agent with:
+   *  - forced IPv4 lookups (correct callback shapes),
+   *  - keep-alive (reduces Azure SNAT churn),
+   *  - optional corporate proxy (lets proxy do DNS).
    */
   private buildHttpsAgent(): https.Agent {
     const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
 
-    // Force IPv4 lookups for all HTTPS requests that use this agent
-    const forceIPv4Lookup = (hostname: string, _opts: any, cb: any) => {
-      // Support old/new signatures automatically
-      const callback = typeof _opts === 'function' ? _opts : cb;
-      dns.lookup(hostname, { family: 4, hints: dns.ADDRCONFIG }, callback);
-    };
+    // Properly typed + correct callback shapes for both modes (all:true vs single)
+    const forceIPv4Lookup: LookupFunction = ((hostname: string, options: any, callback: any) => {
+      const cb = typeof options === 'function' ? options : callback;
+      const opts =
+        typeof options === 'function'
+          ? {}
+          : typeof options === 'number'
+          ? { family: options }
+          : (options || {});
 
-    // Base agent settings
-    const baseOptions: https.AgentOptions = {
-      keepAlive: true,
-      maxSockets: 64,          // tune if your VM is very busy
-      maxFreeSockets: 16,
-      timeout: 30_000,         // socket idle timeout
-      lookup: forceIPv4Lookup, // **key fix**
-    };
+      if ((opts as any).all) {
+        // MUST return (err, addresses[]) when all:true
+        dns.lookup(
+          hostname,
+          { ...opts, family: 4, all: true, verbatim: false },
+          (err, addresses) => cb(err, addresses),
+        );
+      } else {
+        // MUST return (err, address, family) when all:false
+        dns.lookup(
+          hostname,
+          { ...opts, family: 4, verbatim: false },
+          (err, address, family) => {
+            if (err) return cb(err);
+            cb(null, address, 4);
+          },
+        );
+      }
+    }) as LookupFunction;
 
+    // Through a proxy: let the proxy resolve DNS (do not override lookup here)
     if (proxyUrl) {
-      // Route traffic through corporate/egress proxy if required by your VNet
       this.logger.log(`🛰️ Using HTTPS proxy: ${proxyUrl}`);
-      // HttpsProxyAgent accepts standard agent options too
-      return new HttpsProxyAgent({
-        ...baseOptions,
-        url: proxyUrl,
-      } as any);
+      return new HttpsProxyAgent(proxyUrl);
     }
 
-    return new https.Agent(baseOptions);
+    // Direct egress: force IPv4 + keep-alive
+    const agentOptions: any = {
+      keepAlive: true,
+      maxSockets: 64,
+      maxFreeSockets: 16,
+      timeout: 30_000,
+      lookup: forceIPv4Lookup, // default lookup for requests using this agent
+    };
+    return new https.Agent(agentOptions as any);
   }
 
   private initializeOAuth2Client() {
@@ -127,11 +144,11 @@ export class GmailService {
       return;
     }
 
-    // Pass transporterOptions so google-auth-library uses our agent too
     this.oauth2Client = new google.auth.OAuth2({
       clientId,
       clientSecret,
       redirectUri,
+      // Ensure google-auth-library’s HTTP stack uses our agent too
       transporterOptions: { agent: this.httpsAgent },
     });
 
@@ -189,8 +206,6 @@ export class GmailService {
       const profile = await gmail.users.getProfile({ userId: 'me' });
       const gmailEmail = profile.data.emailAddress;
 
-      this.logger.log(`   Gmail Email: ${gmailEmail}`);
-
       // Save tokens to database
       await this.prisma.user.update({
         where: { id: userId },
@@ -241,17 +256,19 @@ export class GmailService {
       const gmail = await this.getGmailClient(userId, skipWebhookCheck);
       const fullTopicName = `projects/${projectId}/topics/${topicName}`;
 
+      // Enable push notifications (watch)
       const response = await gmail.users.watch({
         userId: 'me',
         requestBody: {
           topicName: fullTopicName,
-          labelIds: ['INBOX'],
+          labelIds: ['INBOX'], // Watch inbox messages
           labelFilterAction: 'include',
         },
       });
 
       const { historyId, expiration } = response.data;
 
+      // Save watch state to database
       await this.prisma.user.update({
         where: { id: userId },
         data: {
@@ -266,6 +283,7 @@ export class GmailService {
       this.logger.log(`   Expires: ${expirationDate ? expirationDate.toISOString() : 'N/A'}`);
       this.logger.log(`   Topic: ${fullTopicName}`);
     } catch (error: any) {
+      // Don't fail the connection if webhook setup fails
       this.logger.error(`⚠️  Failed to set up webhooks (continuing anyway): ${error.message}`);
       this.logger.error(`   Gmail connection is still active, but push notifications may be disabled`);
     }
@@ -298,6 +316,7 @@ export class GmailService {
       throw new BadRequestException('Gmail OAuth2 not configured');
     }
 
+    // Get user's tokens from database
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -306,16 +325,20 @@ export class GmailService {
       throw new BadRequestException('Gmail account not connected');
     }
 
-    // Refresh if expired
+    // Check if token needs refresh
     const now = new Date();
     if (user.gmailTokenExpiry && user.gmailTokenExpiry < now) {
       this.logger.log('🔄 Refreshing expired Gmail token...');
 
-      this.oauth2Client.setCredentials({ refresh_token: user.gmailRefreshToken || undefined });
+      // Set refresh token
+      this.oauth2Client.setCredentials({
+        refresh_token: user.gmailRefreshToken || undefined,
+      });
 
-      // Note: refreshAccessToken is still present; adjust if you upgrade libs later
+      // Refresh the access token
       const { credentials } = await this.oauth2Client.refreshAccessToken();
 
+      // Update database with new token
       await this.prisma.user.update({
         where: { id: userId },
         data: {
@@ -326,21 +349,25 @@ export class GmailService {
 
       this.logger.log('✅ Gmail token refreshed successfully');
     } else {
+      // Set existing credentials
       this.oauth2Client.setCredentials({
         access_token: user.gmailAccessToken || undefined,
         refresh_token: user.gmailRefreshToken || undefined,
       });
     }
 
+    // Check if webhooks need renewal (skip if we're already in the webhook setup process)
     if (!skipWebhookCheck) {
       await this.checkAndRenewWebhooks(userId, user);
     }
 
+    // Create Gmail client
     return google.gmail({ version: 'v1', auth: this.oauth2Client });
   }
 
   /**
    * Check if webhooks are expired or about to expire, and renew them
+   * Called automatically when getting Gmail client
    */
   private async checkAndRenewWebhooks(userId: string, user?: any): Promise<void> {
     try {
@@ -349,8 +376,9 @@ export class GmailService {
       }
 
       if (!user?.gmailWatchExpiration) {
+        // No watch set up yet - try to set it up
         this.logger.log(`⚠️  No webhook watch found for user ${userId}, setting up now...`);
-        await this.setupWebhooksForUser(userId, true);
+        await this.setupWebhooksForUser(userId, true); // Skip webhook check to prevent infinite loop
         return;
       }
 
@@ -358,17 +386,20 @@ export class GmailService {
       const expirationDate = new Date(user.gmailWatchExpiration);
       const hoursUntilExpiration = (expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
+      // Renew if expired or expires within 24 hours
       if (hoursUntilExpiration < 24) {
         this.logger.log(`🔄 Webhook watch expires in ${hoursUntilExpiration.toFixed(1)} hours, renewing...`);
-        await this.setupWebhooksForUser(userId, true);
+        await this.setupWebhooksForUser(userId, true); // Skip webhook check to prevent infinite loop
       }
     } catch (error: any) {
+      // Don't fail if webhook renewal fails
       this.logger.warn(`⚠️  Failed to check/renew webhooks for user ${userId}: ${error.message}`);
     }
   }
 
   /**
    * Manually renew webhooks for a user
+   * Can be called by cron job or admin endpoint
    */
   async renewWebhooks(userId: string): Promise<void> {
     this.logger.log(`🔄 Manually renewing webhooks for user ${userId}...`);
@@ -394,13 +425,15 @@ export class GmailService {
     if (options.references) this.logger.log(`References: ${options.references}`);
 
     try {
+      // Build email message
       const email = this.createEmailMessage(options);
 
+      // Send email
       const response = await gmail.users.messages.send({
         userId: 'me',
         requestBody: {
           raw: email,
-          threadId: options.threadId,
+          threadId: options.threadId, // If provided, adds to existing thread
         },
       });
 
@@ -412,6 +445,7 @@ export class GmailService {
       let savedEmail: EmailModel | null = null;
       let workflowId = options.workflowId;
 
+      // Auto-create workflow if not provided
       if (!workflowId) {
         const workflow = await this.prisma.emailWorkflow.create({
           data: {
@@ -521,24 +555,32 @@ export class GmailService {
   private createEmailMessage(options: SendEmailOptions): string {
     const { to, subject, body, html, inReplyTo, references } = options;
 
+    // Build email headers
     const headers = [
       `To: ${to}`,
       `Subject: ${subject}`,
       'MIME-Version: 1.0',
     ];
 
-    if (inReplyTo) headers.push(`In-Reply-To: ${inReplyTo}`);
-    if (references) headers.push(`References: ${references}`);
+    // Add threading headers for replies
+    if (inReplyTo) {
+      headers.push(`In-Reply-To: ${inReplyTo}`);
+    }
+    if (references) {
+      headers.push(`References: ${references}`);
+    }
 
+    // Add content type based on whether HTML is provided
     if (html) {
       headers.push('Content-Type: text/html; charset=utf-8');
     } else {
       headers.push('Content-Type: text/plain; charset=utf-8');
     }
 
+    // Join headers and body
     const email = headers.join('\r\n') + '\r\n\r\n' + (html || body);
 
-    // base64url
+    // Encode in base64url format
     return Buffer.from(email)
       .toString('base64')
       .replace(/\+/g, '-')
@@ -569,6 +611,7 @@ export class GmailService {
       }
 
       this.logger.log(`✅ Retrieved ${parsedMessages.length} messages from thread`);
+
       return parsedMessages;
     } catch (error: any) {
       this.logger.error('❌ Failed to get Gmail thread:', error);
@@ -585,16 +628,18 @@ export class GmailService {
     this.logger.log(`🔍 Searching Gmail: ${query}`);
 
     try {
+      // Search for messages
       const response = await gmail.users.messages.list({
         userId: 'me',
         q: query,
         maxResults,
       });
 
-      const messageIds = response.data.messages || [];
+      const messageRefs = response.data.messages || [];
       const messages: GmailMessage[] = [];
 
-      for (const messageRef of messageIds) {
+      // Fetch full message details
+      for (const messageRef of messageRefs) {
         const messageResponse = await gmail.users.messages.get({
           userId: 'me',
           id: messageRef.id || '',
@@ -605,6 +650,7 @@ export class GmailService {
       }
 
       this.logger.log(`✅ Found ${messages.length} emails`);
+
       return messages;
     } catch (error: any) {
       this.logger.error('❌ Failed to search Gmail:', error);
@@ -617,20 +663,25 @@ export class GmailService {
    */
   private parseMessage(message: gmail_v1.Schema$Message): GmailMessage {
     const headers = message.payload?.headers || [];
-    const getHeader = (name: string): string =>
-      headers.find(h => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
+
+    const getHeader = (name: string): string => {
+      const header = headers.find(h => h.name?.toLowerCase() === name.toLowerCase());
+      return header?.value || '';
+    };
 
     // Extract body
     let body = '';
     if (message.payload?.body?.data) {
       body = Buffer.from(message.payload.body.data, 'base64').toString('utf-8');
     } else if (message.payload?.parts) {
+      // Multi-part message
       for (const part of message.payload.parts) {
         if (part.mimeType === 'text/plain' && part.body?.data) {
           body = Buffer.from(part.body.data, 'base64').toString('utf-8');
           break;
         }
       }
+      // Fallback to HTML if no plain text
       if (!body) {
         for (const part of message.payload.parts) {
           if (part.mimeType === 'text/html' && part.body?.data) {
@@ -642,6 +693,8 @@ export class GmailService {
     }
 
     const internalDate = message.internalDate ? parseInt(message.internalDate) : Date.now();
+
+    // Extract headers we may need for threading
     const messageIdHeader = getHeader('Message-Id') || getHeader('Message-ID');
 
     return {
@@ -667,6 +720,7 @@ export class GmailService {
       where: { id: userId },
       select: { gmailConnected: true },
     });
+
     return user?.gmailConnected || false;
   }
 

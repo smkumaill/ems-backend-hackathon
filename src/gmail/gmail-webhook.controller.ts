@@ -33,10 +33,10 @@ export class GmailWebhookController {
   })
   async enableWebhooks(@Param('userId') userId: string) {
     this.logger.log(`Enabling webhooks for user: ${userId}`);
-    
+
     try {
       await this.webhookService.enablePushNotifications(userId);
-      
+
       return {
         success: true,
         message: 'Gmail push notifications enabled',
@@ -60,10 +60,10 @@ export class GmailWebhookController {
   })
   async disableWebhooks(@Param('userId') userId: string) {
     this.logger.log(`Disabling webhooks for user: ${userId}`);
-    
+
     try {
       await this.webhookService.disablePushNotifications(userId);
-      
+
       return {
         success: true,
         message: 'Gmail push notifications disabled',
@@ -88,10 +88,10 @@ export class GmailWebhookController {
   })
   async renewWatch(@Param('userId') userId: string) {
     this.logger.log(`Renewing watch for user: ${userId}`);
-    
+
     try {
       await this.webhookService.renewWatchIfNeeded(userId);
-      
+
       return {
         success: true,
         message: 'Gmail watch renewed',
@@ -106,7 +106,7 @@ export class GmailWebhookController {
   /**
    * Webhook receiver endpoint
    * This is called by Google Pub/Sub when new emails arrive
-   * 
+   *
    * Pub/Sub sends the notification in this format:
    * {
    *   "message": {
@@ -118,9 +118,10 @@ export class GmailWebhookController {
    * }
    */
   @Post()
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'Receive Gmail push notification (called by Google Pub/Sub)',
-    description: 'This endpoint receives push notifications from Google Cloud Pub/Sub when emails arrive in watched inboxes'
+    description:
+      'This endpoint receives push notifications from Google Cloud Pub/Sub when emails arrive in watched inboxes',
   })
   @ApiResponse({
     status: 200,
@@ -130,7 +131,7 @@ export class GmailWebhookController {
     try {
       // Log raw webhook receipt
       this.logger.log('📨 Webhook received from Google Pub/Sub');
-      
+
       // Pub/Sub sends data as base64-encoded JSON
       if (!body.message || !body.message.data) {
         this.logger.warn('Invalid webhook format - missing message.data');
@@ -139,7 +140,9 @@ export class GmailWebhookController {
       }
 
       // Decode base64 data
-      const decodedData = Buffer.from(body.message.data, 'base64').toString('utf-8');
+      const decodedData = Buffer.from(body.message.data, 'base64').toString(
+        'utf-8',
+      );
       const notification = JSON.parse(decodedData);
 
       this.logger.log(`📧 Notification data: ${JSON.stringify(notification)}`);
@@ -154,7 +157,6 @@ export class GmailWebhookController {
       // IMPORTANT: Always return 200, even if processing fails
       // Otherwise Pub/Sub will retry indefinitely
       return { success: true };
-
     } catch (error) {
       // Log error but still return 200 to Pub/Sub
       this.logger.error('Error processing webhook:', error);
@@ -167,14 +169,14 @@ export class GmailWebhookController {
    * Send a manual notification to test your handler
    */
   @Post('test/:userId')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'Test webhook handler (development only)',
-    description: 'Manually trigger webhook processing for testing'
+    description: 'Manually trigger webhook processing for testing',
   })
   @ApiParam({ name: 'userId', description: 'User ID' })
   async testWebhook(@Param('userId') userId: string) {
     this.logger.log(`Testing webhook for user: ${userId}`);
-    
+
     try {
       // Get user's Gmail email
       const user = await this.webhookService['prisma'].user.findUnique({

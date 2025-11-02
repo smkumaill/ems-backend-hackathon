@@ -12,7 +12,12 @@ import {
   UseGuards,
   Req,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -40,7 +45,10 @@ export class EventsController {
   @Post()
   @ApiOperation({ summary: 'Create a new event' })
   @ApiResponse({ status: 201, description: 'Event created successfully' })
-  create(@Body() createEventDto: CreateEventDto, @Req() req: AuthenticatedRequest) {
+  create(
+    @Body() createEventDto: CreateEventDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.eventsService.create(req.user.id, createEventDto);
   }
 
@@ -94,7 +102,7 @@ export class EventsController {
     this.logger.log('Task data received from frontend:');
     this.logger.log(JSON.stringify(taskData, null, 2));
     this.logger.log('=========================================');
-    
+
     return this.eventsService.addTask(req.user.id, id, taskData);
   }
 }

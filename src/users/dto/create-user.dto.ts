@@ -11,7 +11,7 @@ import {
 export class CreateUserDto {
   @ApiProperty({ example: 'alex@example.com' })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value ?? undefined,
+    typeof value === 'string' ? value.trim() : (value ?? undefined),
   )
   @IsEmail()
   email!: string;
@@ -27,7 +27,7 @@ export class CreateUserDto {
     required: false,
   })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value ?? undefined,
+    typeof value === 'string' ? value.trim() : (value ?? undefined),
   )
   @IsOptional()
   @IsUUID('4')
@@ -40,7 +40,7 @@ export class CreateUserDto {
       'Required when creating a new organization for the user if organizationId is not provided',
   })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value ?? undefined,
+    typeof value === 'string' ? value.trim() : (value ?? undefined),
   )
   @IsString()
   @IsOptional()
@@ -54,7 +54,7 @@ export class CreateUserDto {
       'Optional domain associated with the organization (useful for onboarding flows)',
   })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value ?? undefined,
+    typeof value === 'string' ? value.trim() : (value ?? undefined),
   )
   @IsOptional()
   @IsString()

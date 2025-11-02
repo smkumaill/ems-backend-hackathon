@@ -1,9 +1,9 @@
-import { 
-  Controller, 
-  Get, 
+import {
+  Controller,
+  Get,
   Post,
   Delete,
-  Param, 
+  Param,
   Query,
   Body,
   Logger,
@@ -32,7 +32,7 @@ export class EmailsController {
   @ApiResponse({ status: 200, description: 'Returns list of draft emails' })
   async getDrafts(@Query('userId') userId: string) {
     this.logger.log(`Fetching draft emails for user: ${userId}`);
-    
+
     if (!userId) {
       throw new BadRequestException('userId is required');
     }
@@ -127,14 +127,25 @@ export class EmailsController {
     let finalSubject = subject;
     if (draft.gmailThreadId) {
       try {
-        const last = await this.gmailService.getLastMessageHeaders(userId, draft.gmailThreadId);
+        const last = await this.gmailService.getLastMessageHeaders(
+          userId,
+          draft.gmailThreadId,
+        );
         if (last?.messageIdHeader) {
           inReplyTo = last.messageIdHeader;
           // Build References header including prior refs + last message-id
           if (last.references) {
             // Ensure last.messageIdHeader is appended if not present
-            const hasMsg = last.references.split(/\s+/).some(r => r.replace(/[<>]/g, '') === last.messageIdHeader?.replace(/[<>]/g, ''));
-            references = hasMsg ? last.references : `${last.references} ${last.messageIdHeader}`.trim();
+            const hasMsg = last.references
+              .split(/\s+/)
+              .some(
+                (r) =>
+                  r.replace(/[<>]/g, '') ===
+                  last.messageIdHeader?.replace(/[<>]/g, ''),
+              );
+            references = hasMsg
+              ? last.references
+              : `${last.references} ${last.messageIdHeader}`.trim();
           } else {
             references = last.messageIdHeader;
           }
@@ -144,7 +155,9 @@ export class EmailsController {
           finalSubject = `Re: ${last.subject}`;
         }
       } catch (e) {
-        this.logger.warn(`Could not fetch last message headers for thread ${draft.gmailThreadId}: ${e?.message || e}`);
+        this.logger.warn(
+          `Could not fetch last message headers for thread ${draft.gmailThreadId}: ${e?.message || e}`,
+        );
       }
     }
 
@@ -168,7 +181,7 @@ export class EmailsController {
       stage: draft.stage,
       parentEmailId: draft.parentEmailId || undefined,
       metadata: {
-        ...draft.metadata as any,
+        ...(draft.metadata as any),
         draftId: draftId,
         approvedAt: new Date(),
       },
@@ -201,11 +214,15 @@ export class EmailsController {
       try {
         await this.prisma.email.delete({ where: { id: result.emailId } });
       } catch (e) {
-        this.logger.warn(`Could not delete auto-created sent email ${result.emailId}: ${e?.message || e}`);
+        this.logger.warn(
+          `Could not delete auto-created sent email ${result.emailId}: ${e?.message || e}`,
+        );
       }
     }
 
-    this.logger.log(`✓ Draft sent successfully: ${result.messageId}. Draft updated to 'sent'.`);
+    this.logger.log(
+      `✓ Draft sent successfully: ${result.messageId}. Draft updated to 'sent'.`,
+    );
 
     return {
       success: true,

@@ -33,7 +33,13 @@ import { RolesGuard } from './guards/roles.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, BetterAuthProvider, JwtStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    BetterAuthProvider,
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
   exports: [AuthService, JwtAuthGuard, RolesGuard, JwtModule],
 })
 export class AuthModule {}

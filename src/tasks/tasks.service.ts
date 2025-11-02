@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  Logger,
+  BadRequestException,
+} from '@nestjs/common';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,37 +44,44 @@ export class TasksService {
   private convertTextToHtml(text: string): string {
     // Split into paragraphs (double line breaks)
     const paragraphs = text.split(/\n\n+/);
-    
+
     // Convert each paragraph
-    const htmlParagraphs = paragraphs.map(para => {
+    const htmlParagraphs = paragraphs.map((para) => {
       // Check if it's a numbered list item
       if (/^\d+\./.test(para.trim())) {
         // Handle numbered lists
         const items = para.split(/\n(?=\d+\.)/);
-        const listItems = items.map(item => {
-          const content = item.replace(/^\d+\.\s*/, '').trim();
-          return `<li>${this.escapeHtml(content)}</li>`;
-        }).join('\n');
+        const listItems = items
+          .map((item) => {
+            const content = item.replace(/^\d+\.\s*/, '').trim();
+            return `<li>${this.escapeHtml(content)}</li>`;
+          })
+          .join('\n');
         return `<ol>${listItems}</ol>`;
       }
-      
+
       // Check if it's a bullet list
       if (/^[-*•]/.test(para.trim())) {
         const items = para.split(/\n(?=[-*•])/);
-        const listItems = items.map(item => {
-          const content = item.replace(/^[-*•]\s*/, '').trim();
-          return `<li>${this.escapeHtml(content)}</li>`;
-        }).join('\n');
+        const listItems = items
+          .map((item) => {
+            const content = item.replace(/^[-*•]\s*/, '').trim();
+            return `<li>${this.escapeHtml(content)}</li>`;
+          })
+          .join('\n');
         return `<ul>${listItems}</ul>`;
       }
-      
+
       // Regular paragraph - convert single line breaks to <br>
-      const lines = para.split('\n').map(line => this.escapeHtml(line.trim())).filter(line => line);
+      const lines = para
+        .split('\n')
+        .map((line) => this.escapeHtml(line.trim()))
+        .filter((line) => line);
       if (lines.length === 0) return '';
       if (lines.length === 1) return `<p>${lines[0]}</p>`;
       return `<p>${lines.join('<br>')}</p>`;
     });
-    
+
     // Wrap in basic HTML structure for better email rendering
     return `
 <!DOCTYPE html>
@@ -115,7 +127,7 @@ ${htmlParagraphs.join('\n')}
       '"': '&quot;',
       "'": '&#39;',
     };
-    return text.replace(/[&<>"']/g, char => map[char]);
+    return text.replace(/[&<>"']/g, (char) => map[char]);
   }
 
   /**
@@ -139,21 +151,23 @@ ${htmlParagraphs.join('\n')}
       senderEmail?: string;
       senderPhone?: string;
       [key: string]: any;
-    }
+    },
   ): string {
     let result = text;
 
     // Define placeholder mappings
     const placeholders: Record<string, string> = {
-      '{{RECIPIENT_NAME}}': context.recipientName || context.recipientCompany || '[Recipient]',
-      '{{RECIPIENT_COMPANY}}': context.recipientCompany || context.recipientName || '[Company]',
+      '{{RECIPIENT_NAME}}':
+        context.recipientName || context.recipientCompany || '[Recipient]',
+      '{{RECIPIENT_COMPANY}}':
+        context.recipientCompany || context.recipientName || '[Company]',
       '{{RECIPIENT_EMAIL}}': context.recipientEmail || '',
       '{{EVENT_NAME}}': context.eventName || '[Event]',
-      '{{EVENT_DATE}}': context.eventDate 
-        ? new Date(context.eventDate).toLocaleDateString('en-US', { 
-            year: 'numeric', 
-            month: 'long', 
-            day: 'numeric' 
+      '{{EVENT_DATE}}': context.eventDate
+        ? new Date(context.eventDate).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
           })
         : '[Date]',
       '{{START_TIME}}': context.startTime || '[Start Time]',
@@ -171,7 +185,10 @@ ${htmlParagraphs.join('\n')}
 
     // Replace all placeholders
     Object.entries(placeholders).forEach(([placeholder, value]) => {
-      result = result.replace(new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), value);
+      result = result.replace(
+        new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+        value,
+      );
     });
 
     return result;
@@ -215,7 +232,9 @@ ${htmlParagraphs.join('\n')}
     });
 
     if (fallbackOwner) {
-      this.logger.log(`Using event owner ${fallbackOwner.userId} for Gmail email sending.`);
+      this.logger.log(
+        `Using event owner ${fallbackOwner.userId} for Gmail email sending.`,
+      );
       return { userId: fallbackOwner.userId, usedFallback: true };
     }
 
@@ -229,15 +248,29 @@ ${htmlParagraphs.join('\n')}
     this.logger.log('All fields received from frontend:');
     this.logger.log(`- name: ${createTaskDto.name}`);
     this.logger.log(`- type: ${createTaskDto.type || 'not provided'}`);
-    this.logger.log(`- workflowId: ${createTaskDto.workflowId || 'not provided'}`);
-    this.logger.log(`- decisionDate: ${createTaskDto.decisionDate || 'not provided'}`);
-    this.logger.log(`- decisionTime: ${createTaskDto.decisionTime || 'not provided'}`);
+    this.logger.log(
+      `- workflowId: ${createTaskDto.workflowId || 'not provided'}`,
+    );
+    this.logger.log(
+      `- decisionDate: ${createTaskDto.decisionDate || 'not provided'}`,
+    );
+    this.logger.log(
+      `- decisionTime: ${createTaskDto.decisionTime || 'not provided'}`,
+    );
     this.logger.log(`- budget: ${createTaskDto.budget || 'not provided'}`);
-    this.logger.log(`- foodCateringPreferences: ${createTaskDto.foodCateringPreferences || 'not provided'}`);
-    this.logger.log(`- additionalDetails: ${createTaskDto.additionalDetails || 'not provided'}`);
-    this.logger.log(`- emailTemplate: ${createTaskDto.emailTemplate ? `YES (${createTaskDto.emailTemplate.length} characters)` : 'not provided'}`);
+    this.logger.log(
+      `- foodCateringPreferences: ${createTaskDto.foodCateringPreferences || 'not provided'}`,
+    );
+    this.logger.log(
+      `- additionalDetails: ${createTaskDto.additionalDetails || 'not provided'}`,
+    );
+    this.logger.log(
+      `- emailTemplate: ${createTaskDto.emailTemplate ? `YES (${createTaskDto.emailTemplate.length} characters)` : 'not provided'}`,
+    );
     this.logger.log(`- eventId: ${createTaskDto.eventId}`);
-    this.logger.log(`- contactIds: ${createTaskDto.contactIds ? `[${createTaskDto.contactIds.join(', ')}]` : 'not provided'}`);
+    this.logger.log(
+      `- contactIds: ${createTaskDto.contactIds ? `[${createTaskDto.contactIds.join(', ')}]` : 'not provided'}`,
+    );
     this.logger.log(`- userId: ${createTaskDto.userId || 'not provided'}`);
     this.logger.log('===================================');
 
@@ -250,10 +283,12 @@ ${htmlParagraphs.join('\n')}
         where: { workflowId },
         orderBy: { order: 'asc' },
       });
-      
+
       if (firstStage) {
         firstStageId = firstStage.id;
-        this.logger.log(`📍 Task will start at stage: ${firstStage.name} (order: ${firstStage.order})`);
+        this.logger.log(
+          `📍 Task will start at stage: ${firstStage.name} (order: ${firstStage.order})`,
+        );
       } else {
         this.logger.warn(`⚠️  Workflow ${workflowId} has no stages defined`);
       }
@@ -266,18 +301,19 @@ ${htmlParagraphs.join('\n')}
         ...(taskData.decisionDate && {
           decisionDate: new Date(taskData.decisionDate),
         }),
-        ...(workflowId && { 
+        ...(workflowId && {
           workflowId,
           workflowStatus: 'in_progress',
         }),
         ...(firstStageId && { currentStageId: firstStageId }),
-        ...(contactIds && contactIds.length > 0 && {
-          taskContacts: {
-            create: contactIds.map((contactId) => ({
-              contact: { connect: { id: contactId } },
-            })),
-          },
-        }),
+        ...(contactIds &&
+          contactIds.length > 0 && {
+            taskContacts: {
+              create: contactIds.map((contactId) => ({
+                contact: { connect: { id: contactId } },
+              })),
+            },
+          }),
       },
       include: {
         subtasks: true,
@@ -309,17 +345,20 @@ ${htmlParagraphs.join('\n')}
     // Send emails to contacts if emailTemplate is provided
     if (taskData.emailTemplate && contactIds && contactIds.length > 0) {
       // Extract subject from email template if present
-      const extractedSubject = this.extractSubjectFromTemplate(taskData.emailTemplate);
-      const emailSubject = extractedSubject || `${task.name} - ${task.event?.name || 'Event'}`;
-      const emailBodyText = extractedSubject 
+      const extractedSubject = this.extractSubjectFromTemplate(
+        taskData.emailTemplate,
+      );
+      const emailSubject =
+        extractedSubject || `${task.name} - ${task.event?.name || 'Event'}`;
+      const emailBodyText = extractedSubject
         ? this.removeSubjectFromTemplate(taskData.emailTemplate)
         : taskData.emailTemplate;
-      
+
       // Convert plain text to HTML for proper formatting
       const emailBodyHtml = this.convertTextToHtml(emailBodyText);
-      
+
       this.logger.log(`📝 Email subject: ${emailSubject}`);
-      
+
       // Fetch all contacts
       const contacts = await this.prisma.contact.findMany({
         where: {
@@ -330,7 +369,10 @@ ${htmlParagraphs.join('\n')}
       let effectiveUserId: string;
       let usedFallback = false;
       try {
-        const resolvedUser = await this.resolveEmailSenderUserId(userId, task.eventId);
+        const resolvedUser = await this.resolveEmailSenderUserId(
+          userId,
+          task.eventId,
+        );
         effectiveUserId = resolvedUser.userId;
         usedFallback = resolvedUser.usedFallback;
       } catch (resolveError) {
@@ -342,7 +384,7 @@ ${htmlParagraphs.join('\n')}
           total: contacts.length,
           succeeded: 0,
           failed: contacts.length,
-          details: contacts.map(contact => ({
+          details: contacts.map((contact) => ({
             success: false,
             contact: contact.name,
             error: resolveError.message,
@@ -365,8 +407,10 @@ ${htmlParagraphs.join('\n')}
       // Send email to each contact
       const emailPromises = contacts.map(async (contact) => {
         try {
-          this.logger.log(`📤 Sending email to ${contact.name} (${contact.email})`);
-          
+          this.logger.log(
+            `📤 Sending email to ${contact.name} (${contact.email})`,
+          );
+
           // Build context for placeholder replacement
           const placeholderContext = {
             recipientName: contact.name,
@@ -381,17 +425,25 @@ ${htmlParagraphs.join('\n')}
             attendeeCount: task.event?.attendeeCount || undefined,
             senderName: senderUser?.name || undefined,
             senderCompany: senderUser?.organization?.name || undefined,
-            senderEmail: senderUser?.gmailEmail || senderUser?.email || undefined,
+            senderEmail:
+              senderUser?.gmailEmail || senderUser?.email || undefined,
             senderPhone: undefined, // Phone not in organization schema yet
           };
 
           // Replace placeholders in subject and body
-          const personalizedSubject = this.replacePlaceholders(emailSubject, placeholderContext);
-          const personalizedBodyText = this.replacePlaceholders(emailBodyText, placeholderContext);
-          const personalizedBodyHtml = this.convertTextToHtml(personalizedBodyText);
+          const personalizedSubject = this.replacePlaceholders(
+            emailSubject,
+            placeholderContext,
+          );
+          const personalizedBodyText = this.replacePlaceholders(
+            emailBodyText,
+            placeholderContext,
+          );
+          const personalizedBodyHtml =
+            this.convertTextToHtml(personalizedBodyText);
 
           this.logger.log(`📝 Personalized email for ${contact.name}`);
-          
+
           const result = await this.gmailService.sendEmail(effectiveUserId, {
             to: contact.email || '',
             subject: personalizedSubject,
@@ -412,20 +464,35 @@ ${htmlParagraphs.join('\n')}
             },
           });
 
-          this.logger.log(`✅ Email sent to ${contact.name}: ${result.messageId}`);
-          return { success: true, contact: contact.name, messageId: result.messageId };
+          this.logger.log(
+            `✅ Email sent to ${contact.name}: ${result.messageId}`,
+          );
+          return {
+            success: true,
+            contact: contact.name,
+            messageId: result.messageId,
+          };
         } catch (error) {
-          this.logger.error(`❌ Failed to send email to ${contact.name}:`, error.message);
-          return { success: false, contact: contact.name, error: error.message };
+          this.logger.error(
+            `❌ Failed to send email to ${contact.name}:`,
+            error.message,
+          );
+          return {
+            success: false,
+            contact: contact.name,
+            error: error.message,
+          };
         }
       });
 
       const emailResults = await Promise.all(emailPromises);
-      const successCount = emailResults.filter(r => r.success).length;
-      const failCount = emailResults.filter(r => !r.success).length;
-      
-      this.logger.log(`📊 Email sending complete: ${successCount} succeeded, ${failCount} failed`);
-      
+      const successCount = emailResults.filter((r) => r.success).length;
+      const failCount = emailResults.filter((r) => !r.success).length;
+
+      this.logger.log(
+        `📊 Email sending complete: ${successCount} succeeded, ${failCount} failed`,
+      );
+
       // Add email results to the task response
       (task as any).emailResults = {
         total: emailResults.length,
@@ -435,7 +502,9 @@ ${htmlParagraphs.join('\n')}
       };
     } else {
       if (!taskData.emailTemplate) {
-        this.logger.log('⚠️  No email template provided - skipping email sending');
+        this.logger.log(
+          '⚠️  No email template provided - skipping email sending',
+        );
       } else if (!contactIds || contactIds.length === 0) {
         this.logger.log('⚠️  No contacts provided - skipping email sending');
       }
@@ -538,7 +607,8 @@ ${htmlParagraphs.join('\n')}
     }
 
     // Only update emailTemplate if it's provided and not already set
-    const shouldUpdateTemplate = emailTemplate && !(existingTask as any).emailTemplate;
+    const shouldUpdateTemplate =
+      emailTemplate && !(existingTask as any).emailTemplate;
 
     return this.prisma.task.update({
       where: { id },
@@ -589,7 +659,10 @@ ${htmlParagraphs.join('\n')}
     });
 
     // Group by contactId
-    const byContact = new Map<string, { contactId: string; contact: any; emails: any[] }>();
+    const byContact = new Map<
+      string,
+      { contactId: string; contact: any; emails: any[] }
+    >();
     for (const email of emails) {
       const key = email.contactId as string;
       if (!byContact.has(key)) {
@@ -650,13 +723,13 @@ ${htmlParagraphs.join('\n')}
     // Find the next stage
     const currentOrder = task.currentStage.order;
     const nextStage = task.workflow.stages.find(
-      (stage) => stage.order === currentOrder + 1
+      (stage) => stage.order === currentOrder + 1,
     );
 
     if (!nextStage) {
       // This is the last stage - mark workflow as completed
       this.logger.log(`Task ${taskId} has completed all stages`);
-      
+
       // Close current stage in history
       await this.prisma.taskStageHistory.updateMany({
         where: {
@@ -690,7 +763,9 @@ ${htmlParagraphs.join('\n')}
       });
     }
 
-    this.logger.log(`Moving task ${taskId} from stage "${task.currentStage.name}" to "${nextStage.name}"`);
+    this.logger.log(
+      `Moving task ${taskId} from stage "${task.currentStage.name}" to "${nextStage.name}"`,
+    );
 
     // Close current stage in history
     await this.prisma.taskStageHistory.updateMany({
@@ -766,12 +841,14 @@ ${htmlParagraphs.join('\n')}
     }
 
     if (task.currentStageId === stageId) {
-      this.logger.log(`Task ${taskId} is already in stage "${targetStage.name}"`);
+      this.logger.log(
+        `Task ${taskId} is already in stage "${targetStage.name}"`,
+      );
       return task;
     }
 
     this.logger.log(
-      `Moving task ${taskId} from stage "${task.currentStage?.name || 'none'}" to "${targetStage.name}"`
+      `Moving task ${taskId} from stage "${task.currentStage?.name || 'none'}" to "${targetStage.name}"`,
     );
 
     // Close current stage in history if exists

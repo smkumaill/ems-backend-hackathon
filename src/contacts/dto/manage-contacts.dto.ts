@@ -1,4 +1,10 @@
-import { ArrayMinSize, IsArray, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsNotEmpty,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { CreateContactDto } from './create-contact.dto';
 
@@ -17,4 +23,3 @@ export class DeleteContactsDto {
   @IsNotEmpty({ each: true })
   ids: string[];
 }
-

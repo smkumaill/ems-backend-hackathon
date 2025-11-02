@@ -50,7 +50,9 @@ export class FeedbackService {
       category: trimmedCategory || undefined,
       context: trimmedContext || undefined,
       contactEmail: normalizedEmail || undefined,
-      metadata: (dto.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+      metadata: (dto.metadata ?? undefined) as
+        | Prisma.InputJsonValue
+        | undefined,
       user: {
         connect: { id: userId },
       },

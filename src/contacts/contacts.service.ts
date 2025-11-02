@@ -7,12 +7,15 @@ import { CreateContactDto } from './dto/create-contact.dto';
 export class ContactsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(userId: string, params?: {
-    skip?: number;
-    take?: number;
-    where?: Prisma.ContactWhereInput;
-    orderBy?: Prisma.ContactOrderByWithRelationInput;
-  }) {
+  async findAll(
+    userId: string,
+    params?: {
+      skip?: number;
+      take?: number;
+      where?: Prisma.ContactWhereInput;
+      orderBy?: Prisma.ContactOrderByWithRelationInput;
+    },
+  ) {
     const { skip, take, where, orderBy } = params || {};
 
     return this.prisma.contact.findMany({
@@ -53,11 +56,15 @@ export class ContactsService {
     return contact;
   }
 
-  async findByCategory(userId: string, category: string, params?: {
-    skip?: number;
-    take?: number;
-    orderBy?: Prisma.ContactOrderByWithRelationInput;
-  }) {
+  async findByCategory(
+    userId: string,
+    category: string,
+    params?: {
+      skip?: number;
+      take?: number;
+      orderBy?: Prisma.ContactOrderByWithRelationInput;
+    },
+  ) {
     const { skip, take, orderBy } = params || {};
 
     return this.prisma.contact.findMany({
@@ -68,11 +75,15 @@ export class ContactsService {
     });
   }
 
-  async findByType(userId: string, contactType: string, params?: {
-    skip?: number;
-    take?: number;
-    orderBy?: Prisma.ContactOrderByWithRelationInput;
-  }) {
+  async findByType(
+    userId: string,
+    contactType: string,
+    params?: {
+      skip?: number;
+      take?: number;
+      orderBy?: Prisma.ContactOrderByWithRelationInput;
+    },
+  ) {
     const { skip, take, orderBy } = params || {};
 
     return this.prisma.contact.findMany({
@@ -98,16 +109,17 @@ export class ContactsService {
     });
   }
 
-  async getTopRated(userId: string, minStars: number = 4.5, limit: number = 10) {
+  async getTopRated(
+    userId: string,
+    minStars: number = 4.5,
+    limit: number = 10,
+  ) {
     return this.prisma.contact.findMany({
       where: {
         userId,
         stars: { gte: minStars },
       },
-      orderBy: [
-        { stars: 'desc' },
-        { reviews: 'desc' },
-      ],
+      orderBy: [{ stars: 'desc' }, { reviews: 'desc' }],
       take: limit,
     });
   }
@@ -170,7 +182,10 @@ export class ContactsService {
     }));
 
     // Use createMany for efficient bulk insertion
-    const result = await this.prisma.contact.createMany({ data: rows, skipDuplicates: true });
+    const result = await this.prisma.contact.createMany({
+      data: rows,
+      skipDuplicates: true,
+    });
     return result; // { count: number }
   }
 
@@ -203,27 +218,29 @@ export class ContactsService {
   }
 
   async getStats(userId: string) {
-    const [total, avgStars, avgReviews, byCategory, byType] = await Promise.all([
-      this.prisma.contact.count({ where: { userId } }),
-      this.prisma.contact.aggregate({
-        where: { userId },
-        _avg: { stars: true },
-      }),
-      this.prisma.contact.aggregate({
-        where: { userId },
-        _avg: { reviews: true },
-      }),
-      this.prisma.contact.groupBy({
-        by: ['category'],
-        where: { userId },
-        _count: true,
-      }),
-      this.prisma.contact.groupBy({
-        by: ['contactType'],
-        where: { userId },
-        _count: true,
-      }),
-    ]);
+    const [total, avgStars, avgReviews, byCategory, byType] = await Promise.all(
+      [
+        this.prisma.contact.count({ where: { userId } }),
+        this.prisma.contact.aggregate({
+          where: { userId },
+          _avg: { stars: true },
+        }),
+        this.prisma.contact.aggregate({
+          where: { userId },
+          _avg: { reviews: true },
+        }),
+        this.prisma.contact.groupBy({
+          by: ['category'],
+          where: { userId },
+          _count: true,
+        }),
+        this.prisma.contact.groupBy({
+          by: ['contactType'],
+          where: { userId },
+          _count: true,
+        }),
+      ],
+    );
 
     return {
       total,

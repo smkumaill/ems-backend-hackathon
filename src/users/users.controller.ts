@@ -59,7 +59,8 @@ export class UsersController {
       (requester?.organization as { id?: string } | undefined)?.id ??
       (requester as { organizationId?: string } | undefined)?.organizationId ??
       null;
-    const organizationId = dto.organizationId ?? fallbackOrganizationId ?? undefined;
+    const organizationId =
+      dto.organizationId ?? fallbackOrganizationId ?? undefined;
 
     if (!organizationId && !dto.organizationName) {
       throw new BadRequestException(

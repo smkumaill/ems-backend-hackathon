@@ -1,5 +1,17 @@
-import { Controller, Get, Query, UseGuards, Request, Logger } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+  Request,
+  Logger,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
 import { DashboardStatsDto } from './dto/dashboard-stats.dto';
 import { QueryDashboardDto } from './dto/query-dashboard.dto';
@@ -15,14 +27,15 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('stats')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'Get comprehensive dashboard statistics',
-    description: 'Returns detailed statistics about events, tasks, emails, contacts, attendees, workflows, and activity for the authenticated user'
+    description:
+      'Returns detailed statistics about events, tasks, emails, contacts, attendees, workflows, and activity for the authenticated user',
   })
-  @ApiResponse({ 
-    status: 200, 
+  @ApiResponse({
+    status: 200,
     description: 'Dashboard statistics retrieved successfully',
-    type: DashboardStatsDto
+    type: DashboardStatsDto,
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 500, description: 'Internal server error' })
@@ -32,7 +45,7 @@ export class DashboardController {
   ): Promise<DashboardStatsDto> {
     const userId = req.user.userId;
     this.logger.log(`Fetching dashboard stats for user: ${userId}`);
-    
+
     return this.dashboardService.getDashboardStats(userId, query);
   }
 }

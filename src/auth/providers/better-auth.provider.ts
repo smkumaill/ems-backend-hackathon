@@ -64,17 +64,24 @@ export class BetterAuthProvider {
     return Boolean(this.loginUrl && this.verifyUrl);
   }
 
-  async registerUser(payload: BetterAuthRegisterPayload): Promise<BetterAuthUserResponse | null> {
+  async registerUser(
+    payload: BetterAuthRegisterPayload,
+  ): Promise<BetterAuthUserResponse | null> {
     if (!this.registerUrl) {
       this.logger.warn('Better Auth register URL not configured');
       return null;
     }
 
-    const response = await this.post<BetterAuthUserResponse>(this.registerUrl, payload);
+    const response = await this.post<BetterAuthUserResponse>(
+      this.registerUrl,
+      payload,
+    );
     return response ?? null;
   }
 
-  async authenticate(payload: BetterAuthLoginPayload): Promise<BetterAuthTokenResponse | null> {
+  async authenticate(
+    payload: BetterAuthLoginPayload,
+  ): Promise<BetterAuthTokenResponse | null> {
     if (!this.loginUrl) {
       this.logger.warn('Better Auth login URL not configured');
       return null;
@@ -83,7 +90,9 @@ export class BetterAuthProvider {
     return this.post<BetterAuthTokenResponse>(this.loginUrl, payload);
   }
 
-  async verifyAccessToken(token: string): Promise<BetterAuthTokenResponse | null> {
+  async verifyAccessToken(
+    token: string,
+  ): Promise<BetterAuthTokenResponse | null> {
     if (!this.verifyUrl) {
       this.logger.warn('Better Auth verify URL not configured');
       return null;

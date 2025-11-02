@@ -45,7 +45,10 @@ export class AttendeesController {
   @ApiOperation({ summary: 'Update attendee' })
   @ApiResponse({ status: 200, description: 'Attendee updated successfully' })
   @ApiResponse({ status: 404, description: 'Attendee not found' })
-  update(@Param('id') id: string, @Body() updateAttendeeDto: UpdateAttendeeDto) {
+  update(
+    @Param('id') id: string,
+    @Body() updateAttendeeDto: UpdateAttendeeDto,
+  ) {
     return this.attendeesService.update(id, updateAttendeeDto);
   }
 

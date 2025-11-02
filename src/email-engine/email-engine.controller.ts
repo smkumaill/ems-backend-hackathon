@@ -11,7 +11,13 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiQuery,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { EmailEngineService } from './email-engine.service';
@@ -180,15 +186,23 @@ export class EmailEngineController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Generate an email template' })
-  @ApiResponse({ status: 201, description: 'Email template generated successfully' })
+  @ApiResponse({
+    status: 201,
+    description: 'Email template generated successfully',
+  })
   @ApiResponse({ status: 400, description: 'Invalid template type' })
-  generateEmailTemplate(@Body() generateTemplateDto: GenerateTemplateDto, @Req() req: Request) {
+  generateEmailTemplate(
+    @Body() generateTemplateDto: GenerateTemplateDto,
+    @Req() req: Request,
+  ) {
     // Best-effort: auto-fill userId from request context or headers if not provided
     if (!generateTemplateDto.userId) {
       const r: any = req as any;
       const userIdFromJwt: string | undefined = r?.user?.id || r?.user?.sub;
-      const userIdFromHeader = (req.headers['x-user-id'] as string) || undefined;
-      generateTemplateDto.userId = userIdFromJwt || userIdFromHeader || generateTemplateDto.userId;
+      const userIdFromHeader =
+        (req.headers['x-user-id'] as string) || undefined;
+      generateTemplateDto.userId =
+        userIdFromJwt || userIdFromHeader || generateTemplateDto.userId;
     }
     // Log the user id fetched from the auth token (if present)
     const authUser: any = (req as any)?.user;
@@ -196,24 +210,27 @@ export class EmailEngineController {
     if (authUserId) {
       this.logger.log(`Auth user id (from JWT): ${authUserId}`);
     } else {
-      this.logger.log('No auth user in request (JWT not present or guard not applied).');
+      this.logger.log(
+        'No auth user in request (JWT not present or guard not applied).',
+      );
     }
     this.logger.log('=== TEMPLATE GENERATION ENDPOINT CALLED ===');
     this.logger.log('Request body received from frontend:');
     this.logger.log(JSON.stringify(generateTemplateDto, null, 2));
     this.logger.log('==========================================');
-    
+
     return this.emailEngineService.generateEmailTemplate(generateTemplateDto);
   }
 
   // Email sending endpoints
   @Post('emails/send-personalized')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'Send personalized email to a single vendor',
-    description: 'Takes a template, personalizes it for a specific vendor using AI, and creates a draft email ready to send'
+    description:
+      'Takes a template, personalizes it for a specific vendor using AI, and creates a draft email ready to send',
   })
-  @ApiResponse({ 
-    status: 201, 
+  @ApiResponse({
+    status: 201,
     description: 'Email personalized and saved successfully',
     schema: {
       example: {
@@ -223,30 +240,35 @@ export class EmailEngineController {
           subject: 'Personalized Subject',
           body: 'Personalized Body',
           recipientEmail: 'vendor@example.com',
-          status: 'draft'
+          status: 'draft',
         },
         message: 'Email personalized and saved successfully',
-        note: 'Email sending integration pending - email saved as draft'
-      }
-    }
+        note: 'Email sending integration pending - email saved as draft',
+      },
+    },
   })
   @ApiResponse({ status: 404, description: 'Task or vendor not found' })
-  sendPersonalizedEmail(@Body() sendPersonalizedEmailDto: SendPersonalizedEmailDto) {
+  sendPersonalizedEmail(
+    @Body() sendPersonalizedEmailDto: SendPersonalizedEmailDto,
+  ) {
     this.logger.log('=== SEND PERSONALIZED EMAIL ENDPOINT CALLED ===');
     this.logger.log('Request body:');
     this.logger.log(JSON.stringify(sendPersonalizedEmailDto, null, 2));
     this.logger.log('===============================================');
-    
-    return this.emailEngineService.sendPersonalizedEmail(sendPersonalizedEmailDto);
+
+    return this.emailEngineService.sendPersonalizedEmail(
+      sendPersonalizedEmailDto,
+    );
   }
 
   @Post('emails/send-bulk')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'Send personalized emails to multiple vendors',
-    description: 'Takes a template, personalizes it for each vendor using AI, and creates draft emails ready to send'
+    description:
+      'Takes a template, personalizes it for each vendor using AI, and creates draft emails ready to send',
   })
-  @ApiResponse({ 
-    status: 201, 
+  @ApiResponse({
+    status: 201,
     description: 'Bulk emails processed successfully',
     schema: {
       example: {
@@ -255,14 +277,19 @@ export class EmailEngineController {
         succeeded: 4,
         failed: 1,
         results: [
-          { vendorId: 'vendor-1', success: true, emailId: 'email-1', recipientEmail: 'vendor1@example.com' }
+          {
+            vendorId: 'vendor-1',
+            success: true,
+            emailId: 'email-1',
+            recipientEmail: 'vendor1@example.com',
+          },
         ],
         errors: [
-          { vendorId: 'vendor-2', success: false, error: 'Vendor not found' }
+          { vendorId: 'vendor-2', success: false, error: 'Vendor not found' },
         ],
-        message: 'Bulk email operation completed: 4 successful, 1 failed'
-      }
-    }
+        message: 'Bulk email operation completed: 4 successful, 1 failed',
+      },
+    },
   })
   @ApiResponse({ status: 404, description: 'Task not found' })
   sendBulkEmails(@Body() sendBulkEmailsDto: SendBulkEmailsDto) {
@@ -271,7 +298,7 @@ export class EmailEngineController {
     this.logger.log(JSON.stringify(sendBulkEmailsDto, null, 2));
     this.logger.log(`Number of vendors: ${sendBulkEmailsDto.vendorIds.length}`);
     this.logger.log('========================================');
-    
+
     return this.emailEngineService.sendBulkEmails(sendBulkEmailsDto);
   }
 }

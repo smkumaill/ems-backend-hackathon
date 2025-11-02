@@ -52,11 +52,10 @@ export class UsersService {
     if (organizationId) {
       await this.organizationsService.findOne(organizationId);
     } else if (organizationName) {
-      const organization =
-        await this.organizationsService.upsertByName(
-          organizationName,
-          organizationDomain,
-        );
+      const organization = await this.organizationsService.upsertByName(
+        organizationName,
+        organizationDomain,
+      );
       resolvedOrganizationId = organization.id;
     }
 
@@ -83,8 +82,7 @@ export class UsersService {
         where: { id: existingUser.id },
         data: {
           name: nameValue ?? undefined,
-          organizationId:
-            existingUser.organizationId ?? resolvedOrganizationId,
+          organizationId: existingUser.organizationId ?? resolvedOrganizationId,
         },
         select: this.defaultSelect,
       });

@@ -10,7 +10,13 @@ import { GmailModule } from '../gmail/gmail.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, EmailModule, GmailModule, NotificationsModule],
+  imports: [
+    ConfigModule,
+    PrismaModule,
+    EmailModule,
+    GmailModule,
+    NotificationsModule,
+  ],
   controllers: [EmailEngineController],
   providers: [EmailEngineService, EmailGenerationService, EmailWorkflowService],
   exports: [EmailEngineService, EmailGenerationService, EmailWorkflowService],

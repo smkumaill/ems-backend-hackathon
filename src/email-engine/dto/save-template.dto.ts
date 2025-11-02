@@ -50,7 +50,10 @@ export class SaveTemplateDto {
 
   @ApiProperty({
     description: 'Instructions for using the template',
-    example: ['Replace {{RECIPIENT_NAME}} with the vendor name', 'Ensure all event details are correct'],
+    example: [
+      'Replace {{RECIPIENT_NAME}} with the vendor name',
+      'Ensure all event details are correct',
+    ],
     type: [String],
   })
   @IsArray()

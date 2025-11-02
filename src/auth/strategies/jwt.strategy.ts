@@ -21,7 +21,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      secretOrKey: configService.get<string>('JWT_ACCESS_SECRET') || 'change-me',
+      secretOrKey:
+        configService.get<string>('JWT_ACCESS_SECRET') || 'change-me',
       ignoreExpiration: false,
     });
   }
@@ -33,26 +34,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         id: true,
         email: true,
         name: true,
-      roles: true,
-      authProvider: true,
-      authProviderId: true,
-      status: true,
-      isEmailVerified: true,
-      organizationId: true,
-      organization: {
-        select: {
-          id: true,
-          name: true,
-          domain: true,
-          createdAt: true,
-          updatedAt: true,
+        roles: true,
+        authProvider: true,
+        authProviderId: true,
+        status: true,
+        isEmailVerified: true,
+        organizationId: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            domain: true,
+            createdAt: true,
+            updatedAt: true,
+          },
         },
+        lastLogin: true,
+        createdAt: true,
+        updatedAt: true,
       },
-      lastLogin: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
+    });
 
     if (!user) {
       throw new UnauthorizedException('User no longer exists');

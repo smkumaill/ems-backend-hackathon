@@ -11,7 +11,8 @@ export class CreateOrganizationDto {
   @ApiProperty({
     example: 'acmeevents.com',
     required: false,
-    description: 'Primary domain for the organization (used for onboarding matching)',
+    description:
+      'Primary domain for the organization (used for onboarding matching)',
   })
   @IsOptional()
   @IsString()

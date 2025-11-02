@@ -106,7 +106,10 @@ export class WorkflowsController {
   @Post('tasks/:taskId/next-stage')
   @ApiOperation({ summary: 'Move a task to the next workflow stage' })
   @ApiResponse({ status: 200, description: 'Task moved to next stage' })
-  @ApiResponse({ status: 404, description: 'Task not found or not in workflow' })
+  @ApiResponse({
+    status: 404,
+    description: 'Task not found or not in workflow',
+  })
   moveToNextStage(@Param('taskId') taskId: string) {
     this.logger.log(`Moving task ${taskId} to next stage`);
     return this.workflowsService.moveTaskToNextStage(taskId);

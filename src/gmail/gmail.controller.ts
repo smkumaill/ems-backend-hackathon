@@ -1,10 +1,10 @@
-import { 
-  Controller, 
-  Get, 
-  Post, 
+import {
+  Controller,
+  Get,
+  Post,
   Delete,
-  Body, 
-  Param, 
+  Body,
+  Param,
   Query,
   Logger,
   BadRequestException,
@@ -12,7 +12,13 @@ import {
   UseGuards,
   Req,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiQuery,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { GmailService } from './gmail.service';
 import { GmailWebhookService } from './gmail-webhook.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -37,7 +43,7 @@ export class GmailController {
   /**
    * Step 1: Get Gmail OAuth URL for user to authorize
    */
-    @Get('auth/url')
+  @Get('auth/url')
   @ApiOperation({ summary: 'Get Gmail OAuth authorization URL' })
   @ApiQuery({
     name: 'userId',
@@ -63,7 +69,10 @@ export class GmailController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get Gmail OAuth URL for current user' })
-  @ApiResponse({ status: 200, description: 'Returns OAuth URL for Gmail access' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns OAuth URL for Gmail access',
+  })
   getAuthUrlForMe(@Req() req: AuthenticatedRequest) {
     const userId = req.user?.id;
     if (!userId) throw new BadRequestException('Missing authenticated user');
@@ -83,24 +92,26 @@ export class GmailController {
     @Query('code') code: string,
     @Query('state') userId: string,
   ) {
-    this.logger.log(`OAuth callback received - code: ${code ? 'present' : 'missing'}, state (userId): ${userId || 'missing'}`);
-    
+    this.logger.log(
+      `OAuth callback received - code: ${code ? 'present' : 'missing'}, state (userId): ${userId || 'missing'}`,
+    );
+
     if (!code || !userId) {
       throw new BadRequestException('Missing code or userId (state parameter)');
     }
 
     try {
       await this.gmailService.connectGmailAccount(userId, code);
-      
+
       // Redirect to frontend success page
-      return { 
+      return {
         url: `${process.env.FRONTEND_URL}/gmail/success`,
         statusCode: 302,
       };
     } catch (error) {
       this.logger.error('Failed to connect Gmail:', error);
       // Redirect to frontend error page
-      return { 
+      return {
         url: `${process.env.FRONTEND_URL}/gmail/error?message=${encodeURIComponent(error.message)}`,
         statusCode: 302,
       };
@@ -112,15 +123,21 @@ export class GmailController {
    */
   @Post('connect')
   @ApiOperation({ summary: 'Connect Gmail account with authorization code' })
-  @ApiResponse({ status: 200, description: 'Gmail account connected successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Gmail account connected successfully',
+  })
   async connectGmail(
     @Body('userId') userId: string,
     @Body('authCode') authCode: string,
   ) {
     this.logger.log(`Connecting Gmail for user: ${userId}`);
-    
-    const result = await this.gmailService.connectGmailAccount(userId, authCode);
-    
+
+    const result = await this.gmailService.connectGmailAccount(
+      userId,
+      authCode,
+    );
+
     return {
       message: 'Gmail account connected successfully',
       ...result,
@@ -133,8 +150,13 @@ export class GmailController {
   @Post('me/connect')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Connect Gmail for current user using authorization code' })
-  @ApiResponse({ status: 200, description: 'Gmail account connected successfully' })
+  @ApiOperation({
+    summary: 'Connect Gmail for current user using authorization code',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Gmail account connected successfully',
+  })
   async connectMe(
     @Req() req: AuthenticatedRequest,
     @Body('authCode') authCode: string,
@@ -142,7 +164,10 @@ export class GmailController {
     const userId = req.user?.id;
     if (!userId) throw new BadRequestException('Missing authenticated user');
     if (!authCode) throw new BadRequestException('authCode is required');
-    const result = await this.gmailService.connectGmailAccount(userId, authCode);
+    const result = await this.gmailService.connectGmailAccount(
+      userId,
+      authCode,
+    );
     return { message: 'Gmail account connected successfully', ...result };
   }
 
@@ -154,9 +179,9 @@ export class GmailController {
   @ApiResponse({ status: 200, description: 'Gmail account disconnected' })
   async disconnectGmail(@Param('userId') userId: string) {
     this.logger.log(`Disconnecting Gmail for user: ${userId}`);
-    
+
     await this.gmailService.disconnectGmailAccount(userId);
-    
+
     return {
       message: 'Gmail account disconnected successfully',
     };
@@ -182,8 +207,8 @@ export class GmailController {
    */
   @Get('status/:userId')
   @ApiOperation({ summary: 'Get Gmail connection status' })
-  @ApiResponse({ 
-    status: 200, 
+  @ApiResponse({
+    status: 200,
     description: 'Returns Gmail connection status',
     schema: {
       type: 'object',
@@ -261,8 +286,8 @@ export class GmailController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get webhook status for current user' })
-  @ApiResponse({ 
-    status: 200, 
+  @ApiResponse({
+    status: 200,
     description: 'Returns webhook configuration status',
     schema: {
       type: 'object',
@@ -278,8 +303,8 @@ export class GmailController {
   async getWebhookStatus(@Req() req: AuthenticatedRequest) {
     const userId = req.user?.id;
     if (!userId) throw new BadRequestException('Missing authenticated user');
-    
-    const user = await this.prisma.user.findUnique({ 
+
+    const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         gmailConnected: true,
@@ -305,7 +330,8 @@ export class GmailController {
 
     const now = new Date();
     const expiration = new Date(user.gmailWatchExpiration);
-    const hoursUntilExpiration = (expiration.getTime() - now.getTime()) / (1000 * 60 * 60);
+    const hoursUntilExpiration =
+      (expiration.getTime() - now.getTime()) / (1000 * 60 * 60);
     const needsRenewal = hoursUntilExpiration < 24;
 
     return {
@@ -314,7 +340,9 @@ export class GmailController {
       expiration: expiration.toISOString(),
       hoursUntilExpiration: Math.round(hoursUntilExpiration * 10) / 10,
       needsRenewal,
-      message: needsRenewal ? 'Webhook watch needs renewal' : 'Webhook watch is active',
+      message: needsRenewal
+        ? 'Webhook watch needs renewal'
+        : 'Webhook watch is active',
     };
   }
 
@@ -329,16 +357,16 @@ export class GmailController {
   async setupWebhooks(@Req() req: AuthenticatedRequest) {
     const userId = req.user?.id;
     if (!userId) throw new BadRequestException('Missing authenticated user');
-    
+
     await this.gmailService.renewWebhooks(userId);
-    
+
     return {
       success: true,
       message: 'Gmail webhooks configured successfully',
     };
   }
 
-    /**
+  /**
    * Send email through user's Gmail account
    */
   @Post('send')
@@ -369,7 +397,7 @@ export class GmailController {
     this.logger.log(`Sending Gmail email from user: ${userId}`);
     this.logger.log(`  To: ${to}`);
     this.logger.log(`  Subject: ${subject}`);
-    
+
     const result = await this.gmailService.sendEmail(userId, {
       to,
       subject,
@@ -390,7 +418,7 @@ export class GmailController {
       metadata,
       parentEmailId,
     });
-    
+
     return {
       message: 'Email sent successfully',
       ...result,
@@ -408,9 +436,9 @@ export class GmailController {
     @Param('threadId') threadId: string,
   ) {
     this.logger.log(`Fetching Gmail thread: ${threadId} for user: ${userId}`);
-    
+
     const messages = await this.gmailService.getThread(userId, threadId);
-    
+
     return {
       threadId,
       messageCount: messages.length,
@@ -423,8 +451,15 @@ export class GmailController {
    */
   @Get('search/:userId')
   @ApiOperation({ summary: 'Search Gmail emails' })
-  @ApiQuery({ name: 'q', description: 'Gmail search query (e.g., "from:vendor@example.com")' })
-  @ApiQuery({ name: 'maxResults', description: 'Maximum number of results', required: false })
+  @ApiQuery({
+    name: 'q',
+    description: 'Gmail search query (e.g., "from:vendor@example.com")',
+  })
+  @ApiQuery({
+    name: 'maxResults',
+    description: 'Maximum number of results',
+    required: false,
+  })
   @ApiResponse({ status: 200, description: 'Returns search results' })
   async searchEmails(
     @Param('userId') userId: string,
@@ -433,10 +468,10 @@ export class GmailController {
   ) {
     this.logger.log(`Searching Gmail for user: ${userId}`);
     this.logger.log(`  Query: ${query}`);
-    
+
     const max = maxResults ? parseInt(maxResults) : 10;
     const messages = await this.gmailService.searchEmails(userId, query, max);
-    
+
     return {
       query,
       resultCount: messages.length,

@@ -1,8 +1,17 @@
-import { IsString, IsOptional, IsNumber, IsEmail, IsEnum } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsEmail,
+  IsEnum,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateVendorDto {
-  @ApiProperty({ description: 'Vendor name', example: 'Southern Food & Catering Services' })
+  @ApiProperty({
+    description: 'Vendor name',
+    example: 'Southern Food & Catering Services',
+  })
   @IsString()
   name: string;
 
@@ -40,7 +49,11 @@ export class CreateVendorDto {
   @IsOptional()
   reviews?: number;
 
-  @ApiPropertyOptional({ description: 'Type', enum: ['vendor', 'personal'], example: 'vendor' })
+  @ApiPropertyOptional({
+    description: 'Type',
+    enum: ['vendor', 'personal'],
+    example: 'vendor',
+  })
   @IsEnum(['vendor', 'personal'])
   @IsOptional()
   type?: string;

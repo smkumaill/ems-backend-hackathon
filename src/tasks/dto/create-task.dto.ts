@@ -1,4 +1,10 @@
-import { IsString, IsOptional, IsDateString, IsArray, IsUUID } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsDateString,
+  IsArray,
+  IsUUID,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateTaskDto {
@@ -16,7 +22,10 @@ export class CreateTaskDto {
   @IsOptional()
   workflowId?: string;
 
-  @ApiPropertyOptional({ description: 'Decision date', example: '2025-01-20T00:00:00Z' })
+  @ApiPropertyOptional({
+    description: 'Decision date',
+    example: '2025-01-20T00:00:00Z',
+  })
   @IsDateString()
   @IsOptional()
   decisionDate?: string;
@@ -57,7 +66,8 @@ export class CreateTaskDto {
   contactIds?: string[];
 
   @ApiPropertyOptional({
-    description: 'User ID whose Gmail account should send the email (falls back to event owner if omitted)',
+    description:
+      'User ID whose Gmail account should send the email (falls back to event owner if omitted)',
     example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
   })
   @IsString()

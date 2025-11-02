@@ -49,8 +49,6 @@ import { AutomationModule } from './automation/automation.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(LoggerMiddleware)
-      .forRoutes('*'); // Apply to all routes
+    consumer.apply(LoggerMiddleware).forRoutes('*'); // Apply to all routes
   }
 }

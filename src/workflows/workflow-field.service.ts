@@ -1,11 +1,16 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { 
-  CreateWorkflowFieldDto, 
-  UpdateWorkflowFieldDto, 
+import {
+  CreateWorkflowFieldDto,
+  UpdateWorkflowFieldDto,
   SetTaskFieldValueDto,
   BulkSetTaskFieldValuesDto,
-  FieldType 
+  FieldType,
 } from './dto/workflow-field.dto';
 
 @Injectable()
@@ -18,7 +23,9 @@ export class WorkflowFieldService {
    * Create a custom field for a workflow
    */
   async createWorkflowField(workflowId: string, dto: CreateWorkflowFieldDto) {
-    this.logger.log(`Creating workflow field: ${dto.fieldName} for workflow: ${workflowId}`);
+    this.logger.log(
+      `Creating workflow field: ${dto.fieldName} for workflow: ${workflowId}`,
+    );
 
     // Verify workflow exists
     const workflow = await this.prisma.workflow.findUnique({
@@ -31,16 +38,18 @@ export class WorkflowFieldService {
 
     // Check if field with this name already exists
     const existing = await this.prisma.workflowField.findUnique({
-      where: { 
-        workflowId_fieldName: { 
-          workflowId, 
-          fieldName: dto.fieldName 
-        } 
+      where: {
+        workflowId_fieldName: {
+          workflowId,
+          fieldName: dto.fieldName,
+        },
       },
     });
 
     if (existing) {
-      throw new BadRequestException(`Field with name ${dto.fieldName} already exists for this workflow`);
+      throw new BadRequestException(
+        `Field with name ${dto.fieldName} already exists for this workflow`,
+      );
     }
 
     // Create the field
@@ -99,7 +108,9 @@ export class WorkflowFieldService {
         ...(dto.fieldLabel && { fieldLabel: dto.fieldLabel }),
         ...(dto.fieldType && { fieldType: dto.fieldType }),
         ...(dto.isRequired !== undefined && { isRequired: dto.isRequired }),
-        ...(dto.defaultValue !== undefined && { defaultValue: dto.defaultValue }),
+        ...(dto.defaultValue !== undefined && {
+          defaultValue: dto.defaultValue,
+        }),
         ...(dto.options && { options: dto.options as any }),
         ...(dto.validation && { validation: dto.validation as any }),
         ...(dto.helpText !== undefined && { helpText: dto.helpText }),
@@ -132,7 +143,9 @@ export class WorkflowFieldService {
    * Set a field value for a task
    */
   async setTaskFieldValue(taskId: string, dto: SetTaskFieldValueDto) {
-    this.logger.log(`Setting field value for task ${taskId}: ${dto.fieldName} = ${dto.value}`);
+    this.logger.log(
+      `Setting field value for task ${taskId}: ${dto.fieldName} = ${dto.value}`,
+    );
 
     // Verify task exists
     const task = await this.prisma.task.findUnique({
@@ -145,13 +158,19 @@ export class WorkflowFieldService {
     }
 
     if (!task.workflowId) {
-      throw new BadRequestException('Task must have a workflow to set field values');
+      throw new BadRequestException(
+        'Task must have a workflow to set field values',
+      );
     }
 
     // Verify field exists in workflow
-    const field = task.workflow?.customFields.find(f => f.fieldName === dto.fieldName);
+    const field = task.workflow?.customFields.find(
+      (f) => f.fieldName === dto.fieldName,
+    );
     if (!field) {
-      throw new BadRequestException(`Field ${dto.fieldName} does not exist in workflow`);
+      throw new BadRequestException(
+        `Field ${dto.fieldName} does not exist in workflow`,
+      );
     }
 
     // Validate the value
@@ -219,14 +238,20 @@ export class WorkflowFieldService {
     }
 
     // Format field values with their definitions
-    const formattedFields = task.workflow?.customFields.map(field => {
-      const value = task.fieldValues.find(fv => fv.fieldName === field.fieldName);
-      return {
-        ...field,
-        value: value?.value || field.defaultValue || null,
-        parsedValue: this.parseFieldValue(field.fieldType, value?.value || field.defaultValue),
-      };
-    }) || [];
+    const formattedFields =
+      task.workflow?.customFields.map((field) => {
+        const value = task.fieldValues.find(
+          (fv) => fv.fieldName === field.fieldName,
+        );
+        return {
+          ...field,
+          value: value?.value || field.defaultValue || null,
+          parsedValue: this.parseFieldValue(
+            field.fieldType,
+            value?.value || field.defaultValue,
+          ),
+        };
+      }) || [];
 
     return {
       ...task,
@@ -252,20 +277,28 @@ export class WorkflowFieldService {
       case FieldType.NUMBER:
         const num = parseFloat(value);
         if (isNaN(num)) {
-          throw new BadRequestException(`Field ${field.fieldName} must be a number`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be a number`,
+          );
         }
         if (validation?.min !== undefined && num < validation.min) {
-          throw new BadRequestException(`Field ${field.fieldName} must be at least ${validation.min}`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be at least ${validation.min}`,
+          );
         }
         if (validation?.max !== undefined && num > validation.max) {
-          throw new BadRequestException(`Field ${field.fieldName} must be at most ${validation.max}`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be at most ${validation.max}`,
+          );
         }
         break;
 
       case FieldType.EMAIL:
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(value)) {
-          throw new BadRequestException(`Field ${field.fieldName} must be a valid email`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be a valid email`,
+          );
         }
         break;
 
@@ -273,7 +306,9 @@ export class WorkflowFieldService {
         try {
           new URL(value);
         } catch {
-          throw new BadRequestException(`Field ${field.fieldName} must be a valid URL`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be a valid URL`,
+          );
         }
         break;
 
@@ -281,13 +316,17 @@ export class WorkflowFieldService {
       case FieldType.DATETIME:
         const date = new Date(value);
         if (isNaN(date.getTime())) {
-          throw new BadRequestException(`Field ${field.fieldName} must be a valid date`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be a valid date`,
+          );
         }
         break;
 
       case FieldType.SELECT:
         if (field.options && !field.options.includes(value)) {
-          throw new BadRequestException(`Field ${field.fieldName} must be one of: ${field.options.join(', ')}`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be one of: ${field.options.join(', ')}`,
+          );
         }
         break;
 
@@ -298,15 +337,19 @@ export class WorkflowFieldService {
             throw new Error('Must be an array');
           }
           if (field.options) {
-            const invalidValues = values.filter((v: string) => !field.options.includes(v));
+            const invalidValues = values.filter(
+              (v: string) => !field.options.includes(v),
+            );
             if (invalidValues.length > 0) {
               throw new BadRequestException(
-                `Invalid values for ${field.fieldName}: ${invalidValues.join(', ')}`
+                `Invalid values for ${field.fieldName}: ${invalidValues.join(', ')}`,
               );
             }
           }
         } catch (error) {
-          throw new BadRequestException(`Field ${field.fieldName} must be a valid JSON array`);
+          throw new BadRequestException(
+            `Field ${field.fieldName} must be a valid JSON array`,
+          );
         }
         break;
     }

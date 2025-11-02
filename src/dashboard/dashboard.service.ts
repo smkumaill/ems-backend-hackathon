@@ -29,7 +29,12 @@ export class DashboardService {
   ): Promise<DashboardStatsDto> {
     this.logger.log(`Getting dashboard stats for user: ${userId}`);
 
-    const { timeRange = TimeRange.ALL_TIME, recentLimit = 5, includeBreakdowns = true, includeActivity = true } = query;
+    const {
+      timeRange = TimeRange.ALL_TIME,
+      recentLimit = 5,
+      includeBreakdowns = true,
+      includeActivity = true,
+    } = query;
 
     // Get date range based on timeRange parameter
     const dateRange = this.getDateRange(timeRange);
@@ -53,7 +58,9 @@ export class DashboardService {
       this.getAttendeeStats(userId, recentLimit),
       this.getWorkflowStats(userId),
       this.getNotificationStats(userId, includeBreakdowns),
-      includeActivity ? this.getActivityStats(userId, recentLimit) : this.getEmptyActivityStats(),
+      includeActivity
+        ? this.getActivityStats(userId, recentLimit)
+        : this.getEmptyActivityStats(),
       this.getGmailIntegrationStats(userId),
     ]);
 
@@ -86,7 +93,7 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     const whereClause: any = {
       id: { in: eventIds },
@@ -98,48 +105,49 @@ export class DashboardService {
       if (dateRange.end) whereClause.createdAt.lte = dateRange.end;
     }
 
-    const [total, upcoming, past, thisMonth, thisWeek, recentEvents] = await Promise.all([
-      this.prisma.event.count({ where: whereClause }),
-      this.prisma.event.count({
-        where: { ...whereClause, eventDate: { gte: now } },
-      }),
-      this.prisma.event.count({
-        where: { ...whereClause, eventDate: { lt: now } },
-      }),
-      this.prisma.event.count({
-        where: {
-          ...whereClause,
-          createdAt: { gte: this.getStartOfMonth() },
-        },
-      }),
-      this.prisma.event.count({
-        where: {
-          ...whereClause,
-          createdAt: { gte: this.getStartOfWeek() },
-        },
-      }),
-      this.prisma.event.findMany({
-        where: whereClause,
-        orderBy: { createdAt: 'desc' },
-        take: recentLimit,
-        select: {
-          id: true,
-          name: true,
-          eventDate: true,
-          city: true,
-          venue: true,
-          attendeeCount: true,
-        },
-      }),
-    ]);
+    const [total, upcoming, past, thisMonth, thisWeek, recentEvents] =
+      await Promise.all([
+        this.prisma.event.count({ where: whereClause }),
+        this.prisma.event.count({
+          where: { ...whereClause, eventDate: { gte: now } },
+        }),
+        this.prisma.event.count({
+          where: { ...whereClause, eventDate: { lt: now } },
+        }),
+        this.prisma.event.count({
+          where: {
+            ...whereClause,
+            createdAt: { gte: this.getStartOfMonth() },
+          },
+        }),
+        this.prisma.event.count({
+          where: {
+            ...whereClause,
+            createdAt: { gte: this.getStartOfWeek() },
+          },
+        }),
+        this.prisma.event.findMany({
+          where: whereClause,
+          orderBy: { createdAt: 'desc' },
+          take: recentLimit,
+          select: {
+            id: true,
+            name: true,
+            eventDate: true,
+            city: true,
+            venue: true,
+            attendeeCount: true,
+          },
+        }),
+      ]);
 
-    return { 
-      total, 
-      upcoming, 
-      past, 
-      thisMonth, 
-      thisWeek, 
-      recentEvents: recentEvents.map(e => ({
+    return {
+      total,
+      upcoming,
+      past,
+      thisMonth,
+      thisWeek,
+      recentEvents: recentEvents.map((e) => ({
         ...e,
         city: e.city ?? undefined,
         venue: e.venue ?? undefined,
@@ -164,11 +172,13 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     // If user has no events, return empty stats
     if (eventIds.length === 0) {
-      this.logger.log(`User ${userId} has no events, returning empty task stats`);
+      this.logger.log(
+        `User ${userId} has no events, returning empty task stats`,
+      );
       return {
         total: 0,
         inProgress: 0,
@@ -256,17 +266,18 @@ export class DashboardService {
       });
 
       const workflowIds = workflowGroups
-        .map(g => g.workflowId)
-        .filter(id => id !== null);
+        .map((g) => g.workflowId)
+        .filter((id) => id !== null);
 
       const workflows = await this.prisma.workflow.findMany({
         where: { id: { in: workflowIds } },
         select: { id: true, name: true },
       });
 
-      byWorkflow = workflowGroups.map(group => ({
+      byWorkflow = workflowGroups.map((group) => ({
         workflowName:
-          workflows.find(w => w.id === group.workflowId)?.name || 'No Workflow',
+          workflows.find((w) => w.id === group.workflowId)?.name ||
+          'No Workflow',
         count: group._count,
       }));
     }
@@ -280,7 +291,7 @@ export class DashboardService {
       overdue,
       dueThisWeek,
       byWorkflow,
-      recentTasks: recentTasks.map(task => ({
+      recentTasks: recentTasks.map((task) => ({
         id: task.id,
         name: task.name,
         type: task.type ?? undefined,
@@ -305,11 +316,13 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     // If user has no events, return empty stats
     if (eventIds.length === 0) {
-      this.logger.log(`User ${userId} has no events, returning empty email stats`);
+      this.logger.log(
+        `User ${userId} has no events, returning empty email stats`,
+      );
       return {
         total: 0,
         drafts: 0,
@@ -423,14 +436,17 @@ export class DashboardService {
         where: whereClause,
         _count: true,
       });
-      byStage = stageGroups.map(g => ({ stage: g.stage, count: g._count }));
+      byStage = stageGroups.map((g) => ({ stage: g.stage, count: g._count }));
 
       const statusGroups = await this.prisma.email.groupBy({
         by: ['status'],
         where: whereClause,
         _count: true,
       });
-      byStatus = statusGroups.map(g => ({ status: g.status, count: g._count }));
+      byStatus = statusGroups.map((g) => ({
+        status: g.status,
+        count: g._count,
+      }));
     }
 
     return {
@@ -446,7 +462,7 @@ export class DashboardService {
       avgResponseTime,
       byStage,
       byStatus,
-      recentEmails: recentEmails.map(e => ({
+      recentEmails: recentEmails.map((e) => ({
         ...e,
         recipientName: e.recipientName ?? undefined,
         sentAt: e.sentAt ?? undefined,
@@ -474,7 +490,7 @@ export class DashboardService {
         where: { userId },
         _count: true,
       });
-      byCategory = categoryGroups.map(g => ({
+      byCategory = categoryGroups.map((g) => ({
         category: g.category,
         count: g._count,
       }));
@@ -484,7 +500,7 @@ export class DashboardService {
         where: { userId },
         _count: true,
       });
-      byType = typeGroups.map(g => ({
+      byType = typeGroups.map((g) => ({
         contactType: g.contactType,
         count: g._count,
       }));
@@ -520,16 +536,16 @@ export class DashboardService {
       }),
     ]);
 
-    return { 
-      total, 
-      byCategory, 
-      byType, 
-      topRated: topRated.map(c => ({
+    return {
+      total,
+      byCategory,
+      byType,
+      topRated: topRated.map((c) => ({
         ...c,
         email: c.email ?? undefined,
         phone: c.phone ?? undefined,
       })),
-      recentContacts: recentContacts.map(c => ({
+      recentContacts: recentContacts.map((c) => ({
         ...c,
         email: c.email ?? undefined,
       })),
@@ -548,7 +564,7 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     const total = await this.prisma.attendee.count();
 
@@ -563,9 +579,10 @@ export class DashboardService {
       select: { id: true, name: true },
     });
 
-    const byEvent = eventAttendees.map(ea => ({
+    const byEvent = eventAttendees.map((ea) => ({
       eventId: ea.eventId,
-      eventName: events.find(e => e.id === ea.eventId)?.name || 'Unknown Event',
+      eventName:
+        events.find((e) => e.id === ea.eventId)?.name || 'Unknown Event',
       attendeeCount: ea._count,
     }));
 
@@ -582,10 +599,10 @@ export class DashboardService {
       },
     });
 
-    return { 
-      total, 
-      byEvent, 
-      recentAttendees: recentAttendees.map(a => ({
+    return {
+      total,
+      byEvent,
+      recentAttendees: recentAttendees.map((a) => ({
         ...a,
         company: a.company ?? undefined,
         role: a.role ?? undefined,
@@ -616,13 +633,15 @@ export class DashboardService {
       }),
     ]);
 
-    const usage = workflowsWithTasks.map(w => ({
+    const usage = workflowsWithTasks.map((w) => ({
       workflowId: w.id,
       workflowName: w.name,
       category: w.category,
       totalTasks: w._count.tasks,
-      activeTasks: w.tasks.filter(t => t.workflowStatus === 'in_progress').length,
-      completedTasks: w.tasks.filter(t => t.workflowStatus === 'completed').length,
+      activeTasks: w.tasks.filter((t) => t.workflowStatus === 'in_progress')
+        .length,
+      completedTasks: w.tasks.filter((t) => t.workflowStatus === 'completed')
+        .length,
     }));
 
     return { total, active, inactive, usage };
@@ -653,7 +672,7 @@ export class DashboardService {
         where: { userId },
         _count: true,
       });
-      byType = typeGroups.map(g => ({ type: g.type, count: g._count }));
+      byType = typeGroups.map((g) => ({ type: g.type, count: g._count }));
     }
 
     return { total, unread, read, byType };
@@ -673,11 +692,13 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     // If user has no events, still get contact stats but skip event-related stats
     if (eventIds.length === 0) {
-      this.logger.log(`User ${userId} has no events, returning limited activity stats`);
+      this.logger.log(
+        `User ${userId} has no events, returning limited activity stats`,
+      );
       const contactsAddedThisWeek = await this.prisma.contact.count({
         where: {
           userId,
@@ -692,13 +713,14 @@ export class DashboardService {
         select: { id: true, name: true, createdAt: true },
       });
 
-      const recentActivity: ActivityStatsDto['recentActivity'] = recentContacts.map(c => ({
-        type: 'contact' as const,
-        action: 'added',
-        entityId: c.id,
-        entityName: c.name,
-        timestamp: c.createdAt,
-      }));
+      const recentActivity: ActivityStatsDto['recentActivity'] =
+        recentContacts.map((c) => ({
+          type: 'contact' as const,
+          action: 'added',
+          entityId: c.id,
+          entityName: c.name,
+          timestamp: c.createdAt,
+        }));
 
       return {
         eventsCreatedThisWeek: 0,
@@ -751,7 +773,7 @@ export class DashboardService {
       take: Math.ceil(recentLimit / 4),
       select: { id: true, name: true, createdAt: true },
     });
-    recentEvents.forEach(e =>
+    recentEvents.forEach((e) =>
       recentActivity.push({
         type: 'event',
         action: 'created',
@@ -768,7 +790,7 @@ export class DashboardService {
       take: Math.ceil(recentLimit / 4),
       select: { id: true, name: true, createdAt: true },
     });
-    recentTasks.forEach(t =>
+    recentTasks.forEach((t) =>
       recentActivity.push({
         type: 'task',
         action: 'created',
@@ -785,7 +807,7 @@ export class DashboardService {
       take: Math.ceil(recentLimit / 4),
       select: { id: true, subject: true, sentAt: true },
     });
-    recentEmails.forEach(e =>
+    recentEmails.forEach((e) =>
       recentActivity.push({
         type: 'email',
         action: 'sent',
@@ -802,7 +824,7 @@ export class DashboardService {
       take: Math.ceil(recentLimit / 4),
       select: { id: true, name: true, createdAt: true },
     });
-    recentContacts.forEach(c =>
+    recentContacts.forEach((c) =>
       recentActivity.push({
         type: 'contact',
         action: 'added',
@@ -813,7 +835,9 @@ export class DashboardService {
     );
 
     // Sort by timestamp and limit
-    recentActivity.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    recentActivity.sort(
+      (a, b) => b.timestamp.getTime() - a.timestamp.getTime(),
+    );
     const limitedActivity = recentActivity.slice(0, recentLimit);
 
     return {
@@ -861,7 +885,7 @@ export class DashboardService {
       where: { userId },
       select: { eventId: true },
     });
-    const eventIds = userEvents.map(e => e.eventId);
+    const eventIds = userEvents.map((e) => e.eventId);
 
     // Count emails with Gmail IDs
     const [emailsSynced, threadsTracked] = await Promise.all([
@@ -879,7 +903,7 @@ export class DashboardService {
           },
           distinct: ['gmailThreadId'],
         })
-        .then(emails => emails.length),
+        .then((emails) => emails.length),
     ]);
 
     return {

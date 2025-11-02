@@ -30,7 +30,7 @@ export class TasksController {
     this.logger.log('Request body received from frontend:');
     this.logger.log(JSON.stringify(createTaskDto, null, 2));
     this.logger.log('======================================');
-    
+
     return this.tasksService.create(createTaskDto);
   }
 
@@ -76,12 +76,12 @@ export class TasksController {
 
   @Post(':id/stage/next')
   @ApiOperation({ summary: 'Move task to next stage in workflow' })
-  @ApiResponse({ status: 200, description: 'Task moved to next stage successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Task moved to next stage successfully',
+  })
   @ApiResponse({ status: 404, description: 'Task or next stage not found' })
-  moveToNextStage(
-    @Param('id') id: string,
-    @Body() body: { notes?: string },
-  ) {
+  moveToNextStage(@Param('id') id: string, @Body() body: { notes?: string }) {
     this.logger.log(`Moving task ${id} to next stage`);
     return this.tasksService.moveToNextStage(id, body.notes);
   }
@@ -108,8 +108,14 @@ export class TasksController {
   }
 
   @Get(':id/emails-by-contact')
-  @ApiOperation({ summary: 'Get all emails for this task grouped by contact (includes drafts)' })
-  @ApiResponse({ status: 200, description: 'Returns emails grouped by contact' })
+  @ApiOperation({
+    summary:
+      'Get all emails for this task grouped by contact (includes drafts)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns emails grouped by contact',
+  })
   @ApiResponse({ status: 404, description: 'Task not found' })
   getEmailsByContact(@Param('id') id: string) {
     return this.tasksService.getEmailsGroupedByContact(id);

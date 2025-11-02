@@ -15,7 +15,10 @@ import {
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { ContactsService } from './contacts.service';
 import { CreateContactDto } from './dto/create-contact.dto';
-import { CreateContactsBulkDto, DeleteContactsDto } from './dto/manage-contacts.dto';
+import {
+  CreateContactsBulkDto,
+  DeleteContactsDto,
+} from './dto/manage-contacts.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { QueryContactsDto } from './dto/query-contacts.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -36,19 +39,34 @@ export class ContactsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createContactDto: CreateContactDto, @Req() req: AuthenticatedRequest) {
+  create(
+    @Body() createContactDto: CreateContactDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.contactsService.create(req.user.id, createContactDto);
   }
 
   @Post('bulk')
   @HttpCode(HttpStatus.CREATED)
-  createBulk(@Body() body: CreateContactsBulkDto, @Req() req: AuthenticatedRequest) {
+  createBulk(
+    @Body() body: CreateContactsBulkDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.contactsService.createMany(req.user.id, body.contacts);
   }
 
   @Get()
   findAll(@Query() query: QueryContactsDto, @Req() req: AuthenticatedRequest) {
-    const { category, contactType, search, skip, take, orderBy, orderDirection, minStars } = query;
+    const {
+      category,
+      contactType,
+      search,
+      skip,
+      take,
+      orderBy,
+      orderDirection,
+      minStars,
+    } = query;
 
     // Handle search
     if (search) {
@@ -57,7 +75,11 @@ export class ContactsController {
 
     // Handle top rated
     if (minStars !== undefined) {
-      return this.contactsService.getTopRated(req.user.id, minStars, take || 10);
+      return this.contactsService.getTopRated(
+        req.user.id,
+        minStars,
+        take || 10,
+      );
     }
 
     // Handle category filter
@@ -82,7 +104,9 @@ export class ContactsController {
     return this.contactsService.findAll(req.user.id, {
       skip,
       take,
-      orderBy: orderBy ? { [orderBy]: orderDirection || 'asc' } : { name: 'asc' },
+      orderBy: orderBy
+        ? { [orderBy]: orderDirection || 'asc' }
+        : { name: 'asc' },
     });
   }
 
@@ -123,7 +147,10 @@ export class ContactsController {
 
   @Delete()
   @HttpCode(HttpStatus.OK)
-  deleteBulk(@Body() body: DeleteContactsDto, @Req() req: AuthenticatedRequest) {
+  deleteBulk(
+    @Body() body: DeleteContactsDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.contactsService.deleteMany(req.user.id, body.ids);
   }
 }

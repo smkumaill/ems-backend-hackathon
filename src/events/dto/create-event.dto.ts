@@ -1,8 +1,17 @@
-import { IsString, IsOptional, IsDateString, IsInt, IsArray } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsDateString,
+  IsInt,
+  IsArray,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateEventDto {
-  @ApiProperty({ description: 'Event name', example: 'Award Ceremony - Palm Jumeirah' })
+  @ApiProperty({
+    description: 'Event name',
+    example: 'Award Ceremony - Palm Jumeirah',
+  })
   @IsString()
   name: string;
 
@@ -25,7 +34,10 @@ export class CreateEventDto {
   @IsOptional()
   city?: string;
 
-  @ApiPropertyOptional({ description: 'Venue', example: 'Palm Jumeirah Convention Center' })
+  @ApiPropertyOptional({
+    description: 'Venue',
+    example: 'Palm Jumeirah Convention Center',
+  })
   @IsString()
   @IsOptional()
   venue?: string;
@@ -35,7 +47,10 @@ export class CreateEventDto {
   @IsOptional()
   attendeeCount?: number;
 
-  @ApiPropertyOptional({ description: 'Event details', example: 'Annual award ceremony' })
+  @ApiPropertyOptional({
+    description: 'Event details',
+    example: 'Annual award ceremony',
+  })
   @IsString()
   @IsOptional()
   details?: string;

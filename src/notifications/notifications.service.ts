@@ -23,7 +23,10 @@ export class NotificationsService {
 
   async notifyEmailReceived(
     userId: string,
-    payload: Extract<EmailNotificationPayload, { type: 'email.reply.received' }>,
+    payload: Extract<
+      EmailNotificationPayload,
+      { type: 'email.reply.received' }
+    >,
   ): Promise<void> {
     this.logger.log(
       `🗂️ Recording reply notification for user ${userId} | email ${payload.emailId} | task ${payload.taskId ?? 'n/a'} | contact ${payload.contactId ?? 'n/a'}`,
@@ -33,7 +36,10 @@ export class NotificationsService {
 
   async notifyDraftGenerated(
     userId: string,
-    payload: Extract<EmailNotificationPayload, { type: 'email.draft.generated' }>,
+    payload: Extract<
+      EmailNotificationPayload,
+      { type: 'email.draft.generated' }
+    >,
   ): Promise<void> {
     this.logger.log(
       `📝 Recording draft notification for user ${userId} | email ${payload.emailId} | task ${payload.taskId ?? 'n/a'} | contact ${payload.contactId ?? 'n/a'}`,
@@ -53,9 +59,7 @@ export class NotificationsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return notifications.map((record) =>
-      this.toPersistedNotification(record),
-    );
+    return notifications.map((record) => this.toPersistedNotification(record));
   }
 
   async markEmailNotificationAsRead(
@@ -154,8 +158,13 @@ export class NotificationsService {
     };
   }
 
-  private deserializePayload(metadata: Prisma.JsonValue | null): EmailNotificationPayload {
-    if (!metadata || (typeof metadata !== 'object' && !Array.isArray(metadata))) {
+  private deserializePayload(
+    metadata: Prisma.JsonValue | null,
+  ): EmailNotificationPayload {
+    if (
+      !metadata ||
+      (typeof metadata !== 'object' && !Array.isArray(metadata))
+    ) {
       throw new NotFoundException('Notification payload is missing or invalid');
     }
 

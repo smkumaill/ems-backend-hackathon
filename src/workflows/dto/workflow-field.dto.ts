@@ -1,4 +1,11 @@
-import { IsString, IsBoolean, IsOptional, IsInt, IsEnum, IsJSON } from 'class-validator';
+import {
+  IsString,
+  IsBoolean,
+  IsOptional,
+  IsInt,
+  IsEnum,
+  IsJSON,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export enum FieldType {
@@ -16,23 +23,32 @@ export enum FieldType {
 }
 
 export class CreateWorkflowFieldDto {
-  @ApiProperty({ description: 'Internal field name (camelCase)', example: 'seatingCapacity' })
+  @ApiProperty({
+    description: 'Internal field name (camelCase)',
+    example: 'seatingCapacity',
+  })
   @IsString()
   fieldName: string;
 
-  @ApiProperty({ description: 'Display label for the field', example: 'Seating Capacity' })
+  @ApiProperty({
+    description: 'Display label for the field',
+    example: 'Seating Capacity',
+  })
   @IsString()
   fieldLabel: string;
 
-  @ApiProperty({ 
-    description: 'Field type', 
+  @ApiProperty({
+    description: 'Field type',
     enum: FieldType,
-    example: FieldType.NUMBER 
+    example: FieldType.NUMBER,
   })
   @IsEnum(FieldType)
   fieldType: FieldType;
 
-  @ApiPropertyOptional({ description: 'Is this field required?', default: false })
+  @ApiPropertyOptional({
+    description: 'Is this field required?',
+    default: false,
+  })
   @IsBoolean()
   @IsOptional()
   isRequired?: boolean;
@@ -42,16 +58,16 @@ export class CreateWorkflowFieldDto {
   @IsOptional()
   defaultValue?: string;
 
-  @ApiPropertyOptional({ 
+  @ApiPropertyOptional({
     description: 'Options for select/multiselect fields',
-    example: ['buffet', 'plated', 'cocktail']
+    example: ['buffet', 'plated', 'cocktail'],
   })
   @IsOptional()
   options?: string[] | Record<string, any>;
 
-  @ApiPropertyOptional({ 
+  @ApiPropertyOptional({
     description: 'Validation rules',
-    example: { min: 10, max: 1000 }
+    example: { min: 10, max: 1000 },
   })
   @IsOptional()
   validation?: Record<string, any>;
@@ -111,15 +127,18 @@ export class SetTaskFieldValueDto {
   @IsString()
   fieldName: string;
 
-  @ApiProperty({ description: 'Field value (stored as string)', example: '200' })
+  @ApiProperty({
+    description: 'Field value (stored as string)',
+    example: '200',
+  })
   @IsString()
   value: string;
 }
 
 export class BulkSetTaskFieldValuesDto {
-  @ApiProperty({ 
+  @ApiProperty({
     description: 'Field values as key-value pairs',
-    example: { seatingCapacity: '200', cateringOptions: '["buffet","plated"]' }
+    example: { seatingCapacity: '200', cateringOptions: '["buffet","plated"]' },
   })
   fieldValues: Record<string, string>;
 }

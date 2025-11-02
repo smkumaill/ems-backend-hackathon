@@ -38,8 +38,12 @@ export class EmailService {
 
       // Check if SMTP is configured
       if (!smtpHost || !smtpUser) {
-        this.logger.warn('⚠️  SMTP not configured - emails will be logged but not sent');
-        this.logger.warn('   To enable email sending, set SMTP_HOST, SMTP_USER, SMTP_PASSWORD in .env');
+        this.logger.warn(
+          '⚠️  SMTP not configured - emails will be logged but not sent',
+        );
+        this.logger.warn(
+          '   To enable email sending, set SMTP_HOST, SMTP_USER, SMTP_PASSWORD in .env',
+        );
         this.isConfigured = false;
         return;
       }
@@ -77,8 +81,13 @@ export class EmailService {
       await this.transporter.verify();
       this.logger.log('✅ SMTP connection verified successfully');
     } catch (error) {
-      this.logger.error('❌ SMTP connection verification failed:', error.message);
-      this.logger.warn('   Emails will be logged but not sent until SMTP is properly configured');
+      this.logger.error(
+        '❌ SMTP connection verification failed:',
+        error.message,
+      );
+      this.logger.warn(
+        '   Emails will be logged but not sent until SMTP is properly configured',
+      );
       this.isConfigured = false;
     }
   }

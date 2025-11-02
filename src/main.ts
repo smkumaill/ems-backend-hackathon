@@ -1,5 +1,3 @@
-
-
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -25,7 +23,7 @@ async function bootstrap() {
   const allowedOrigins = Array.from(
     new Set(
       [
-        process.env.FRONTEND_URL,             // e.g. https://app.deductivlabs.com
+        process.env.FRONTEND_URL, // e.g. https://app.deductivlabs.com
         'https://app.deductivlabs.com',
         'http://localhost:3000',
       ].filter(Boolean) as string[],
@@ -34,7 +32,13 @@ async function bootstrap() {
   app.enableCors({ origin: allowedOrigins, credentials: true });
 
   // Validation
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
 
   // Swagger at /api/docs
   const swaggerConfig = new DocumentBuilder()
@@ -42,9 +46,17 @@ async function bootstrap() {
     .setDescription('Event Management System API')
     .setVersion('1.0')
     .addBearerAuth()
-    .addTag('auth').addTag('users').addTag('organizations').addTag('workflows')
-    .addTag('events').addTag('tasks').addTag('vendors').addTag('attendees')
-    .addTag('email-engine').addTag('gmail').addTag('Gmail Webhooks')
+    .addTag('auth')
+    .addTag('users')
+    .addTag('organizations')
+    .addTag('workflows')
+    .addTag('events')
+    .addTag('tasks')
+    .addTag('vendors')
+    .addTag('attendees')
+    .addTag('email-engine')
+    .addTag('gmail')
+    .addTag('Gmail Webhooks')
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);

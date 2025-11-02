@@ -3,7 +3,8 @@ import { IsOptional, IsString } from 'class-validator';
 
 export class EvaluateTaskCommunicationDto {
   @ApiPropertyOptional({
-    description: 'Specific email ID to evaluate; defaults to the latest email associated with the task when omitted',
+    description:
+      'Specific email ID to evaluate; defaults to the latest email associated with the task when omitted',
   })
   @IsString()
   @IsOptional()

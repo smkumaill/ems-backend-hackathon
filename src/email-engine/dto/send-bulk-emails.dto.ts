@@ -1,4 +1,10 @@
-import { IsString, IsUUID, IsArray, IsOptional, IsObject } from 'class-validator';
+import {
+  IsString,
+  IsUUID,
+  IsArray,
+  IsOptional,
+  IsObject,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SendBulkEmailsDto {
@@ -23,8 +29,8 @@ export class SendBulkEmailsDto {
     example: {
       subject: 'Venue Inquiry for {{EVENT_NAME}}',
       body: 'Dear {{RECIPIENT_NAME}}, we are looking for...',
-      signature: 'Best regards, {{SENDER_NAME}}'
-    }
+      signature: 'Best regards, {{SENDER_NAME}}',
+    },
   })
   @IsObject()
   template: {
@@ -34,8 +40,9 @@ export class SendBulkEmailsDto {
   };
 
   @ApiPropertyOptional({
-    description: 'Additional context for personalization (applies to all emails)',
-    example: { senderName: 'John Doe', senderCompany: 'Event Corp' }
+    description:
+      'Additional context for personalization (applies to all emails)',
+    example: { senderName: 'John Doe', senderCompany: 'Event Corp' },
   })
   @IsOptional()
   @IsObject()

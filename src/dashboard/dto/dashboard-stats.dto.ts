@@ -285,13 +285,19 @@ export class DashboardStatsDto {
   @ApiProperty({ description: 'Workflow statistics', type: WorkflowStatsDto })
   workflows: WorkflowStatsDto;
 
-  @ApiProperty({ description: 'Notification statistics', type: NotificationStatsDto })
+  @ApiProperty({
+    description: 'Notification statistics',
+    type: NotificationStatsDto,
+  })
   notifications: NotificationStatsDto;
 
   @ApiProperty({ description: 'Activity statistics', type: ActivityStatsDto })
   activity: ActivityStatsDto;
 
-  @ApiProperty({ description: 'Gmail integration statistics', type: GmailIntegrationStatsDto })
+  @ApiProperty({
+    description: 'Gmail integration statistics',
+    type: GmailIntegrationStatsDto,
+  })
   gmailIntegration: GmailIntegrationStatsDto;
 
   @ApiProperty({ description: 'Timestamp of when stats were generated' })

@@ -9,8 +9,16 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { NotificationsService, PersistedEmailNotification } from './notifications.service';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  NotificationsService,
+  PersistedEmailNotification,
+} from './notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Request } from 'express';
 
@@ -48,7 +56,10 @@ export class NotificationsController {
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,
   ): Promise<PersistedEmailNotification> {
-    return this.notificationsService.markEmailNotificationAsRead(req.user.id, id);
+    return this.notificationsService.markEmailNotificationAsRead(
+      req.user.id,
+      id,
+    );
   }
 
   @Patch('read-all')
@@ -58,9 +69,10 @@ export class NotificationsController {
   async markAllEmailNotificationsAsRead(
     @Req() req: AuthenticatedRequest,
   ): Promise<{ updated: number }> {
-    const updated = await this.notificationsService.markAllEmailNotificationsAsRead(
-      req.user.id,
-    );
+    const updated =
+      await this.notificationsService.markAllEmailNotificationsAsRead(
+        req.user.id,
+      );
     return { updated };
   }
 }

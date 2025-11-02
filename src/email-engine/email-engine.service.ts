@@ -1,6 +1,14 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { EmailGenerationService, EmailGenerationContext } from './email-generation.service';
+import {
+  EmailGenerationService,
+  EmailGenerationContext,
+} from './email-generation.service';
 import { GenerateEmailDto } from './dto/generate-email.dto';
 import { RecordReplyDto } from './dto/record-reply.dto';
 import { GenerateTemplateDto } from './dto/generate-template.dto';
@@ -20,7 +28,17 @@ export class EmailEngineService {
   ) {}
 
   async generateEmail(generateEmailDto: GenerateEmailDto) {
-    const { workflowId, recipientType, recipientId, stage, context, parentEmailId, eventId, taskId, userId } = generateEmailDto;
+    const {
+      workflowId,
+      recipientType,
+      recipientId,
+      stage,
+      context,
+      parentEmailId,
+      eventId,
+      taskId,
+      userId,
+    } = generateEmailDto;
 
     // Get workflow details
     const workflow = await this.prisma.emailWorkflow.findUnique({
@@ -116,7 +134,9 @@ export class EmailEngineService {
           senderCompany = user.organization?.name || undefined;
         }
       } catch (err) {
-        this.logger.warn(`Unable to fetch sender info for user ${userId}: ${err?.message || err}`);
+        this.logger.warn(
+          `Unable to fetch sender info for user ${userId}: ${err?.message || err}`,
+        );
       }
     }
 
@@ -138,7 +158,7 @@ export class EmailEngineService {
       recipientCompany: recipient.company || recipient.category,
       recipientCategory: recipient.category,
       stage: stage,
-      previousEmails: workflow.emails.map(email => ({
+      previousEmails: workflow.emails.map((email) => ({
         subject: email.subject,
         body: email.body,
         reply: email.reply || undefined,
@@ -153,11 +173,19 @@ export class EmailEngineService {
     // Generate email based on workflow type and stage
     let generatedEmail;
     if (workflow.type === 'venue-scouting') {
-      generatedEmail = await this.emailGenerationService.generateVenueInquiryEmail(generationContext);
+      generatedEmail =
+        await this.emailGenerationService.generateVenueInquiryEmail(
+          generationContext,
+        );
     } else if (workflow.type === 'invite-attendees') {
-      generatedEmail = await this.emailGenerationService.generateAttendeeInviteEmail(generationContext);
+      generatedEmail =
+        await this.emailGenerationService.generateAttendeeInviteEmail(
+          generationContext,
+        );
     } else {
-      throw new BadRequestException(`Unsupported workflow type: ${workflow.type}`);
+      throw new BadRequestException(
+        `Unsupported workflow type: ${workflow.type}`,
+      );
     }
 
     // Save the generated email to database (append signature to body for drafts)
@@ -165,8 +193,8 @@ export class EmailEngineService {
     const email = await this.prisma.email.create({
       data: {
         workflowId: workflowId,
-        eventId: event?.id,        // Direct association with event
-        taskId: task?.id,          // Direct association with task
+        eventId: event?.id, // Direct association with event
+        taskId: task?.id, // Direct association with task
         recipientType: recipientType,
         recipientId: recipientId,
         recipientEmail: recipient.email,
@@ -196,10 +224,10 @@ export class EmailEngineService {
       },
       include: {
         workflow: true,
-        event: true,              // Include event data
-        task: true,               // Include task data
-        contact: true,            // Include contact data
-        attendee: true,           // Include attendee data
+        event: true, // Include event data
+        task: true, // Include task data
+        contact: true, // Include contact data
+        attendee: true, // Include attendee data
         parentEmail: true,
       },
     });
@@ -234,7 +262,10 @@ export class EmailEngineService {
           },
         };
 
-        await this.notificationsService.notifyDraftGenerated(userId, draftPayload);
+        await this.notificationsService.notifyDraftGenerated(
+          userId,
+          draftPayload,
+        );
       } catch (notificationError) {
         this.logger.warn(
           `Unable to dispatch draft notification for user ${userId}: ${
@@ -357,7 +388,10 @@ export class EmailEngineService {
     });
   }
 
-  async regenerateEmail(emailId: string, additionalContext?: Record<string, any>) {
+  async regenerateEmail(
+    emailId: string,
+    additionalContext?: Record<string, any>,
+  ) {
     const existingEmail = await this.prisma.email.findUnique({
       where: { id: emailId },
       include: {
@@ -379,7 +413,8 @@ export class EmailEngineService {
       recipientType: existingEmail.recipientType as any,
       recipientId: existingEmail.recipientId,
       stage: existingEmail.stage as any,
-      context: additionalContext || (existingEmail.metadata as any)?.generationContext,
+      context:
+        additionalContext || (existingEmail.metadata as any)?.generationContext,
       parentEmailId: existingEmail.parentEmailId || undefined,
     };
 
@@ -398,11 +433,14 @@ export class EmailEngineService {
   async generateEmailTemplate(generateTemplateDto: GenerateTemplateDto) {
     this.logger.log(`=== Template Generation Request ===`);
     this.logger.log(`Template Type: ${generateTemplateDto.templateType}`);
-    this.logger.log(`Event ID: ${generateTemplateDto.eventId || 'Not provided'}`);
+    this.logger.log(
+      `Event ID: ${generateTemplateDto.eventId || 'Not provided'}`,
+    );
     this.logger.log(`Task ID: ${generateTemplateDto.taskId || 'Not provided'}`);
     this.logger.log(`User ID: ${generateTemplateDto.userId || 'Not provided'}`);
-    
-    const { templateType, eventId, taskId, additionalContext, userId } = generateTemplateDto;
+
+    const { templateType, eventId, taskId, additionalContext, userId } =
+      generateTemplateDto;
 
     // Build context for template generation
     let context: Partial<EmailGenerationContext> = {
@@ -437,13 +475,19 @@ export class EmailEngineService {
             ),
           );
         } else {
-          this.logger.warn(`User ${userId} not found; sender will be taken from additionalContext if present`);
+          this.logger.warn(
+            `User ${userId} not found; sender will be taken from additionalContext if present`,
+          );
         }
       } catch (err) {
-        this.logger.warn(`Unable to fetch sender info for user ${userId}: ${err?.message || err}`);
+        this.logger.warn(
+          `Unable to fetch sender info for user ${userId}: ${err?.message || err}`,
+        );
       }
     } else {
-      this.logger.verbose('No userId provided; sender will be taken from additionalContext if present');
+      this.logger.verbose(
+        'No userId provided; sender will be taken from additionalContext if present',
+      );
     }
 
     // Get event context if provided
@@ -452,9 +496,12 @@ export class EmailEngineService {
       const event = await this.prisma.event.findUnique({
         where: { id: eventId },
       });
-      
+
       if (event) {
-        this.logger.debug('Event data retrieved:', JSON.stringify(event, null, 2));
+        this.logger.debug(
+          'Event data retrieved:',
+          JSON.stringify(event, null, 2),
+        );
         context = {
           ...context,
           eventName: event.name,
@@ -482,9 +529,12 @@ export class EmailEngineService {
           event: true,
         },
       });
-      
+
       if (task) {
-        this.logger.debug('Task data retrieved:', JSON.stringify(task, null, 2));
+        this.logger.debug(
+          'Task data retrieved:',
+          JSON.stringify(task, null, 2),
+        );
         context = {
           ...context,
           taskName: task.name,
@@ -492,10 +542,12 @@ export class EmailEngineService {
           budget: task.budget || undefined,
           foodPreferences: task.foodCateringPreferences || undefined,
         };
-        
+
         // If task has an event, use that context too
         if (task.event) {
-          this.logger.verbose('Task has associated event, adding event context');
+          this.logger.verbose(
+            'Task has associated event, adding event context',
+          );
           context = {
             ...context,
             eventName: task.event.name,
@@ -518,22 +570,44 @@ export class EmailEngineService {
       const ac = additionalContext as any;
       // Map sender fields
       context = {
-        senderName: (context.senderName as string) || ac.senderName || ac.SENDER_NAME || undefined,
-        senderEmail: (context.senderEmail as string) || ac.senderEmail || ac.SENDER_EMAIL || undefined,
-        senderCompany: (context.senderCompany as string) || ac.senderCompany || ac.SENDER_COMPANY || undefined,
-        senderPhone: (context.senderPhone as string) || ac.senderPhone || ac.SENDER_PHONE || undefined,
+        senderName:
+          (context.senderName as string) ||
+          ac.senderName ||
+          ac.SENDER_NAME ||
+          undefined,
+        senderEmail:
+          (context.senderEmail as string) ||
+          ac.senderEmail ||
+          ac.SENDER_EMAIL ||
+          undefined,
+        senderCompany:
+          (context.senderCompany as string) ||
+          ac.senderCompany ||
+          ac.SENDER_COMPANY ||
+          undefined,
+        senderPhone:
+          (context.senderPhone as string) ||
+          ac.senderPhone ||
+          ac.SENDER_PHONE ||
+          undefined,
         ...context,
       };
 
       // Map event fields so template can use actual values even without task/event records
-      const acEventName = ac.eventName || ac.EVENT_NAME || ac.event || ac.title || undefined;
+      const acEventName =
+        ac.eventName || ac.EVENT_NAME || ac.event || ac.title || undefined;
       const acEventDate = ac.eventDate || ac.EVENT_DATE || ac.date || undefined;
-      const acStartTime = ac.startTime || ac.START_TIME || ac.start || ac.timeStart || undefined;
-      const acEndTime = ac.endTime || ac.END_TIME || ac.end || ac.timeEnd || undefined;
+      const acStartTime =
+        ac.startTime || ac.START_TIME || ac.start || ac.timeStart || undefined;
+      const acEndTime =
+        ac.endTime || ac.END_TIME || ac.end || ac.timeEnd || undefined;
       const acCity = ac.city || ac.CITY || ac.location || undefined;
-      const acVenue = ac.venue || ac.VENUE || ac.venueName || ac.VENUE_NAME || undefined;
-      const acAttendees = ac.attendeeCount || ac.EXPECTED_ATTENDEES || ac.attendees || undefined;
-      const acDetails = ac.details || ac.eventDetails || ac.description || undefined;
+      const acVenue =
+        ac.venue || ac.VENUE || ac.venueName || ac.VENUE_NAME || undefined;
+      const acAttendees =
+        ac.attendeeCount || ac.EXPECTED_ATTENDEES || ac.attendees || undefined;
+      const acDetails =
+        ac.details || ac.eventDetails || ac.description || undefined;
 
       context = {
         eventName: (context.eventName as string) || acEventName,
@@ -568,12 +642,18 @@ export class EmailEngineService {
     this.logger.log('=================================');
 
     // Generate the template using the EmailGenerationService
-    const generatedTemplate = await this.emailGenerationService.generateEmailTemplate(templateType, context);
+    const generatedTemplate =
+      await this.emailGenerationService.generateEmailTemplate(
+        templateType,
+        context,
+      );
 
     // If taskId is provided, automatically save the template to the database
     if (taskId) {
-      this.logger.log(`TaskId provided, checking if template should be saved...`);
-      
+      this.logger.log(
+        `TaskId provided, checking if template should be saved...`,
+      );
+
       // Check if template already exists for this task and type
       const existingTemplate = await this.prisma.taskEmailTemplate.findUnique({
         where: {
@@ -585,9 +665,13 @@ export class EmailEngineService {
       });
 
       if (existingTemplate) {
-        this.logger.log(`Template already exists for task ${taskId} and type ${templateType}, skipping save`);
+        this.logger.log(
+          `Template already exists for task ${taskId} and type ${templateType}, skipping save`,
+        );
       } else {
-        this.logger.log(`Saving new template for task ${taskId} and type ${templateType}`);
+        this.logger.log(
+          `Saving new template for task ${taskId} and type ${templateType}`,
+        );
         await this.prisma.taskEmailTemplate.create({
           data: {
             taskId,
@@ -610,9 +694,20 @@ export class EmailEngineService {
   // Template Management Methods
 
   async saveTemplate(saveTemplateDto: any) {
-    const { taskId, templateType, subjectTemplate, bodyTemplate, signatureTemplate, placeholders, instructions, tone } = saveTemplateDto;
+    const {
+      taskId,
+      templateType,
+      subjectTemplate,
+      bodyTemplate,
+      signatureTemplate,
+      placeholders,
+      instructions,
+      tone,
+    } = saveTemplateDto;
 
-    this.logger.log(`Saving template for task ${taskId}, type: ${templateType}`);
+    this.logger.log(
+      `Saving template for task ${taskId}, type: ${templateType}`,
+    );
 
     // Check if task exists
     const task = await this.prisma.task.findUnique({
@@ -834,7 +929,7 @@ export class EmailEngineService {
 
     // 6. Actually send the email via email service
     this.logger.log('📧 Attempting to send email...');
-    
+
     try {
       const emailResult = await this.emailService.sendEmail({
         to: contact.email || '',
@@ -853,7 +948,7 @@ export class EmailEngineService {
         });
 
         this.logger.log(`✅ Email sent successfully to ${contact.email}`);
-        
+
         return {
           success: true,
           email: {
@@ -874,7 +969,7 @@ export class EmailEngineService {
         });
 
         this.logger.warn(`⚠️  Email saved but not sent: ${emailResult.error}`);
-        
+
         return {
           success: true,
           email: {
@@ -888,7 +983,7 @@ export class EmailEngineService {
       }
     } catch (error) {
       this.logger.error('❌ Error sending email:', error);
-      
+
       // Update status to failed
       await this.prisma.email.update({
         where: { id: savedEmail.id },
@@ -936,7 +1031,7 @@ export class EmailEngineService {
     for (const contactId of contactIds) {
       try {
         this.logger.log(`Processing contact: ${contactId}`);
-        
+
         const result = await this.sendPersonalizedEmail({
           taskId,
           contactId,
@@ -953,7 +1048,10 @@ export class EmailEngineService {
 
         this.logger.log(`✅ Email created for contact ${contactId}`);
       } catch (error) {
-        this.logger.error(`❌ Failed to create email for contact ${contactId}:`, error.message);
+        this.logger.error(
+          `❌ Failed to create email for contact ${contactId}:`,
+          error.message,
+        );
         errors.push({
           contactId,
           success: false,
@@ -1018,15 +1116,16 @@ INSTRUCTIONS:
 
     try {
       // Use the existing email generation service's OpenAI client
-      const personalizedContent = await this.emailGenerationService.personalizeEmail(
-        systemPrompt,
-        userPrompt,
-      );
+      const personalizedContent =
+        await this.emailGenerationService.personalizeEmail(
+          systemPrompt,
+          userPrompt,
+        );
 
       return personalizedContent;
     } catch (error) {
       this.logger.error('Error personalizing email:', error);
-      
+
       // Fallback: Simple placeholder replacement
       this.logger.log('Falling back to simple placeholder replacement');
       return this.simplePersonalization(template, context);
@@ -1047,12 +1146,19 @@ INSTRUCTIONS:
     // Common placeholder mappings
     const placeholders = {
       '{{EVENT_NAME}}': context.eventName || 'the event',
-      '{{EVENT_DATE}}': context.eventDate ? new Date(context.eventDate).toLocaleDateString() : '[DATE]',
+      '{{EVENT_DATE}}': context.eventDate
+        ? new Date(context.eventDate).toLocaleDateString()
+        : '[DATE]',
       '{{CITY}}': context.city || '[CITY]',
       '{{VENUE_NAME}}': context.venue || '[VENUE]',
       '{{EXPECTED_ATTENDEES}}': context.attendeeCount?.toString() || '[NUMBER]',
-      '{{RECIPIENT_NAME}}': context.vendorName || context.recipientName || '[NAME]',
-      '{{RECIPIENT_COMPANY}}': context.vendorCompany || context.recipientCompany || context.vendorName || '[COMPANY]',
+      '{{RECIPIENT_NAME}}':
+        context.vendorName || context.recipientName || '[NAME]',
+      '{{RECIPIENT_COMPANY}}':
+        context.vendorCompany ||
+        context.recipientCompany ||
+        context.vendorName ||
+        '[COMPANY]',
       '{{SENDER_NAME}}': context.senderName || '[SENDER NAME]',
       '{{SENDER_COMPANY}}': context.senderCompany || '[SENDER COMPANY]',
       '{{SENDER_EMAIL}}': context.senderEmail || '[SENDER EMAIL]',

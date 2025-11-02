@@ -213,22 +213,23 @@ export class AutomationService {
       });
     });
 
-    const threadDecision = await this.prisma.emailThreadStageDecision.findUnique({
-      where: { threadKey },
-      include: {
-        stage: true,
-        latestEmail: {
-          select: {
-            id: true,
-            subject: true,
-            stage: true,
-            status: true,
-            sentAt: true,
-            createdAt: true,
+    const threadDecision =
+      await this.prisma.emailThreadStageDecision.findUnique({
+        where: { threadKey },
+        include: {
+          stage: true,
+          latestEmail: {
+            select: {
+              id: true,
+              subject: true,
+              stage: true,
+              status: true,
+              sentAt: true,
+              createdAt: true,
+            },
           },
         },
-      },
-    });
+      });
 
     targetEmail.stage = stage.key;
 
@@ -359,10 +360,7 @@ export class AutomationService {
 
     return this.prisma.email.findFirst({
       where: { taskId },
-      orderBy: [
-        { sentAt: 'desc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ sentAt: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -494,7 +492,9 @@ export class AutomationService {
     return parsed;
   }
 
-  private parseClassificationContent(content: string): StageClassificationResult {
+  private parseClassificationContent(
+    content: string,
+  ): StageClassificationResult {
     const trimmed = content.trim();
 
     const match = trimmed.match(/\{.*\}/s);
@@ -525,14 +525,16 @@ export class AutomationService {
     classification: StageClassificationResult,
   ) {
     const matchByKey = stages.find(
-      (stage) => stage.key.toLowerCase() === classification.stageKey.toLowerCase(),
+      (stage) =>
+        stage.key.toLowerCase() === classification.stageKey.toLowerCase(),
     );
     if (matchByKey) {
       return matchByKey;
     }
 
     return stages.find(
-      (stage) => stage.name.toLowerCase() === classification.stageKey.toLowerCase(),
+      (stage) =>
+        stage.name.toLowerCase() === classification.stageKey.toLowerCase(),
     );
   }
 

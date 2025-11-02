@@ -30,9 +30,7 @@ import { CreateOrganizationDto } from './dto/create-organization.dto';
 export class OrganizationsController {
   private readonly logger = new Logger(OrganizationsController.name);
 
-  constructor(
-    private readonly organizationsService: OrganizationsService,
-  ) {}
+  constructor(private readonly organizationsService: OrganizationsService) {}
 
   private getRequestWithUser(req: Request) {
     return req as Request & {

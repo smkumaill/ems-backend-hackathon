@@ -78,7 +78,9 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly betterAuthProvider: BetterAuthProvider,
   ) {
-    const provider = (this.config.get<string>('AUTH_PROVIDER') || 'local').toLowerCase();
+    const provider = (
+      this.config.get<string>('AUTH_PROVIDER') || 'local'
+    ).toLowerCase();
     this.useBetterAuthProvider = provider === 'better-auth';
     this.accessTokenSecret =
       this.config.get<string>('JWT_ACCESS_SECRET') ?? 'change-me';
@@ -106,7 +108,9 @@ export class AuthService {
     });
 
     if (existingUser) {
-      throw new BadRequestException('An account with this email address already exists. Please try logging in instead.');
+      throw new BadRequestException(
+        'An account with this email address already exists. Please try logging in instead.',
+      );
     }
 
     const organizationId = await this.ensureOrganizationId({
@@ -199,16 +203,22 @@ export class AuthService {
     });
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Invalid email or password. Please check your credentials and try again.');
+      throw new UnauthorizedException(
+        'Invalid email or password. Please check your credentials and try again.',
+      );
     }
 
     if (user.status === UserStatus.DISABLED) {
-      throw new ForbiddenException('Your account has been disabled. Please contact support for assistance.');
+      throw new ForbiddenException(
+        'Your account has been disabled. Please contact support for assistance.',
+      );
     }
 
     const passwordValid = await compare(dto.password, user.passwordHash);
     if (!passwordValid) {
-      throw new UnauthorizedException('Invalid email or password. Please check your credentials and try again.');
+      throw new UnauthorizedException(
+        'Invalid email or password. Please check your credentials and try again.',
+      );
     }
 
     await this.updateLastLogin(user.id);
@@ -228,9 +238,11 @@ export class AuthService {
     try {
       payload = this.jwtService.verify(refreshToken, {
         secret: this.refreshTokenSecret,
-      }) as { sub: string; sid: string };
+      });
     } catch (error) {
-      throw new UnauthorizedException('Your session has expired. Please log in again.');
+      throw new UnauthorizedException(
+        'Your session has expired. Please log in again.',
+      );
     }
 
     const session = await this.prisma.session.findUnique({
@@ -238,20 +250,28 @@ export class AuthService {
     });
 
     if (!session) {
-      throw new UnauthorizedException('Your session is no longer valid. Please log in again.');
+      throw new UnauthorizedException(
+        'Your session is no longer valid. Please log in again.',
+      );
     }
 
     if (session.revokedAt) {
-      throw new UnauthorizedException('Your session has been revoked. Please log in again.');
+      throw new UnauthorizedException(
+        'Your session has been revoked. Please log in again.',
+      );
     }
 
     if (session.expiresAt < new Date()) {
-      throw new UnauthorizedException('Your session has expired. Please log in again.');
+      throw new UnauthorizedException(
+        'Your session has expired. Please log in again.',
+      );
     }
 
     const matches = await compare(refreshToken, session.refreshTokenHash);
     if (!matches) {
-      throw new UnauthorizedException('Invalid session token. Please log in again.');
+      throw new UnauthorizedException(
+        'Invalid session token. Please log in again.',
+      );
     }
 
     const user = await this.prisma.user.findUnique({
@@ -261,11 +281,15 @@ export class AuthService {
       },
     });
     if (!user) {
-      throw new UnauthorizedException('User account no longer exists. Please contact support.');
+      throw new UnauthorizedException(
+        'User account no longer exists. Please contact support.',
+      );
     }
 
     if (user.status === UserStatus.DISABLED) {
-      throw new ForbiddenException('Your account has been disabled. Please contact support for assistance.');
+      throw new ForbiddenException(
+        'Your account has been disabled. Please contact support for assistance.',
+      );
     }
 
     const tokens = await this.issueTokens(user, context, session.id);
@@ -279,12 +303,14 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken: string): Promise<{ success: boolean; message: string }> {
+  async logout(
+    refreshToken: string,
+  ): Promise<{ success: boolean; message: string }> {
     let payload: { sid: string };
     try {
       payload = this.jwtService.verify(refreshToken, {
         secret: this.refreshTokenSecret,
-      }) as { sid: string };
+      });
     } catch (error) {
       throw new UnauthorizedException('Invalid session token.');
     }
@@ -302,7 +328,7 @@ export class AuthService {
       }
     }
 
-    return { 
+    return {
       success: true,
       message: 'You have been successfully logged out. See you again soon!',
     };
@@ -310,7 +336,9 @@ export class AuthService {
 
   async getActiveSessions(userId: string) {
     if (!userId) {
-      throw new UnauthorizedException('Unable to retrieve sessions. Please log in again.');
+      throw new UnauthorizedException(
+        'Unable to retrieve sessions. Please log in again.',
+      );
     }
 
     return this.prisma.session.findMany({
@@ -328,7 +356,9 @@ export class AuthService {
 
   async revokeSession(userId: string, sessionId: string) {
     if (!userId) {
-      throw new UnauthorizedException('Unable to revoke session. Please log in again.');
+      throw new UnauthorizedException(
+        'Unable to revoke session. Please log in again.',
+      );
     }
 
     const session = await this.prisma.session.findUnique({
@@ -336,7 +366,9 @@ export class AuthService {
     });
 
     if (!session || session.userId !== userId) {
-      throw new ForbiddenException('Unable to revoke this session. You can only revoke your own sessions.');
+      throw new ForbiddenException(
+        'Unable to revoke this session. You can only revoke your own sessions.',
+      );
     }
 
     await this.prisma.session.update({
@@ -520,7 +552,9 @@ export class AuthService {
         where: { id: options.organizationId },
       });
       if (!organization) {
-        throw new BadRequestException('The specified organization could not be found. Please check and try again.');
+        throw new BadRequestException(
+          'The specified organization could not be found. Please check and try again.',
+        );
       }
       return organization.id;
     }
@@ -589,7 +623,10 @@ export class AuthService {
     if (atIndex === -1 || atIndex === email.length - 1) {
       return null;
     }
-    return email.slice(atIndex + 1).trim().toLowerCase();
+    return email
+      .slice(atIndex + 1)
+      .trim()
+      .toLowerCase();
   }
 
   private sanitizeDomain(domain?: string | null): string | null {
