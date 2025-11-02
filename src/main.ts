@@ -1,28 +1,4 @@
 // src/main.ts
-
-// --- START: Force Outbound IP Address for Cloud Environments ---
-// This is a workaround for cloud environments (like Azure) where the default
-// outbound IP routing may not work correctly for Node.js applications.
-import { setDefaultResultOrder } from 'node:dns';
-import * as https from 'node:https';
-import * as http from 'node:http';
-
-// Prefer IPv4 addresses, which is often more stable in dual-stack environments.
-setDefaultResultOrder('ipv4first');
-
-// The specific local IP address to bind to for all outbound traffic.
-const OUTBOUND_BIND_IP = '172.16.0.4'; 
-
-console.log(`[Network Fix] Binding all outbound HTTP/HTTPS traffic to: ${OUTBOUND_BIND_IP}`);
-
-// Force all Node HTTPS/HTTP to use the specified local source IP by default.
-// Using 'as any' to bypass TypeScript's read-only constraint on globalAgent.
-(https as any).globalAgent = new https.Agent({ localAddress: OUTBOUND_BIND_IP });
-(http as any).globalAgent = new http.Agent({ localAddress: OUTBOUND_BIND_IP });
-
-console.log(`[Network Fix] Global agents configured successfully.`);
-// --- END: Force Outbound IP Address ---
-
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';

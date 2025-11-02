@@ -1,32 +1,32 @@
 [Unit]
 Description=EMS Backend API Service
 Documentation=https://github.com/smkumaill/ems-backend
-After=network.target postgresql.service
+After=network-online.target postgresql.service
+Wants=network-online.target
 
 [Service]
 Type=simple
-User=ems
-Group=ems
-WorkingDirectory=/opt/ems-backend
+User=kumail
+Group=kumail
+WorkingDirectory=/home/kumail/ems/ems-backend
 Environment="NODE_ENV=production"
-EnvironmentFile=/opt/ems-backend/.env.production
-ExecStart=/usr/bin/node dist/main.js
+Environment="NODE_OPTIONS=--dns-result-order=ipv4first"
+EnvironmentFile=/home/kumail/ems/ems-backend/.env.production
+ExecStart=/home/kumail/.nvm/versions/node/v22.16.0/bin/node /home/kumail/ems/ems-backend/dist/src/main.js
 Restart=on-failure
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=ems-backend
 
-# Security settings
+# Ensure network access
+PrivateNetwork=no
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/opt/ems-backend/logs
+ReadWritePaths=/home/kumail/ems/ems-backend/logs
 
 # Resource limits
 LimitNOFILE=65536
-MemoryLimit=1G
 
 [Install]
 WantedBy=multi-user.target
