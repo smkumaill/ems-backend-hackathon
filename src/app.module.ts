@@ -5,7 +5,6 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { EventsModule } from './events/events.module';
 import { TasksModule } from './tasks/tasks.module';
-import { VendorsModule } from './vendors/vendors.module';
 import { ContactsModule } from './contacts/contacts.module';
 import { AttendeesModule } from './attendees/attendees.module';
 import { EmailEngineModule } from './email-engine/email-engine.module';
@@ -29,7 +28,6 @@ import { AutomationModule } from './automation/automation.module';
     PrismaModule,
     EventsModule,
     TasksModule,
-    VendorsModule,
     ContactsModule,
     AttendeesModule,
     EmailEngineModule,

@@ -30,9 +30,9 @@ async function testEnhancedEmailGeneration() {
     const event = await eventResponse.json();
     console.log(`✅ Event created: ${event.name} (ID: ${event.id})\n`);
 
-    // Step 2: Create a test vendor
-    console.log('🏢 Creating test vendor...');
-    const vendorResponse = await fetch(`${API_BASE}/vendors`, {
+    // Step 2: Create a test contact (vendor)
+    console.log('🏢 Creating test contact...');
+    const contactResponse = await fetch(`${API_BASE}/contacts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -45,12 +45,12 @@ async function testEnhancedEmailGeneration() {
       })
     });
 
-    if (!vendorResponse.ok) {
-      throw new Error(`Failed to create vendor: ${vendorResponse.statusText}`);
+    if (!contactResponse.ok) {
+      throw new Error(`Failed to create contact: ${contactResponse.statusText}`);
     }
 
-    const vendor = await vendorResponse.json();
-    console.log(`✅ Vendor created: ${vendor.name} (ID: ${vendor.id})\n`);
+    const contact = await contactResponse.json();
+    console.log(`✅ Contact created: ${contact.name} (ID: ${contact.id})\n`);
 
     // Step 3: Create a workflow
     console.log('⚙️ Creating email workflow...');
@@ -79,7 +79,7 @@ async function testEnhancedEmailGeneration() {
       body: JSON.stringify({
         workflowId: workflow.id,
         recipientType: 'vendor',
-        recipientId: vendor.id,
+        recipientId: contact.id,
         stage: 'initial-inquiry',
         eventId: event.id, // This will fetch event data from database
         context: {

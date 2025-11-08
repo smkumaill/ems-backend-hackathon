@@ -306,11 +306,32 @@ model Contact {
   reviews      Int           @default(0)
   taskContacts TaskContact[]
   emails       Email[] // Direct association with emails sent to this contact
+  venueProfile VenueProfile?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
   @@index([userId])
   @@map("contacts")
+}
+
+model VenueProfile {
+  id              String    @id @default(uuid())
+  contactId       String    @unique
+  contact         Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  maxCapacity     Int?
+  cateringOptions String[]
+  venueType       String?
+  parkingSpaces   Int?
+  hasStage        Boolean?
+  hasAvEquipment  Boolean?
+  pricePerPerson  Decimal?  @db.Decimal(10, 2)
+  availableDate   DateTime?
+  notes           String?   @db.Text
+  amenities       Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("venue_profiles")
 }
 
 model Attendee {

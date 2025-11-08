@@ -5,7 +5,10 @@ import {
   IsNumber,
   Min,
   Max,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { VenueProfileInputDto } from './venue-profile.dto';
 
 export class CreateContactDto {
   @IsString()
@@ -44,4 +47,9 @@ export class CreateContactDto {
   @IsNumber()
   @Min(0)
   reviews?: number;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => VenueProfileInputDto)
+  venueProfile?: VenueProfileInputDto;
 }
