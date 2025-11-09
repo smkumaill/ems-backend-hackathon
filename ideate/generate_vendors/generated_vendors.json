@@ -1,0 +1,161 @@
+[
+  {
+    "name": "ChiTown Banquet Hall",
+    "category": "Venue",
+    "contact_type": "vendor",
+    "address": "123 Michigan Ave, Chicago, IL 60601",
+    "website": "https://www.chitownbanquethall.com",
+    "phone": "+1-312-555-0123",
+    "email": "info@chitownbanquethall.com",
+    "stars": 4.7,
+    "reviews": 132,
+    "venue_profile": {
+      "max_capacity": 750,
+      "catering_options": [
+        "in-house",
+        "external"
+      ],
+      "venue_type": "banquet hall",
+      "parking_spaces": 150,
+      "has_stage": true,
+      "has_av_equipment": true,
+      "price_per_person": 125.0,
+      "amenities": {
+        "wifi": true,
+        "air_conditioning": true,
+        "bar": true,
+        "kitchen": true,
+        "outdoor_space": false,
+        "wheelchair_accessible": true
+      },
+      "notes": "Ideal for weddings and corporate events"
+    }
+  },
+  {
+    "name": "Lakefront Venue and Gardens",
+    "category": "Venue",
+    "contact_type": "vendor",
+    "address": "456 Lakeshore Drive, Chicago, IL 60611",
+    "website": "https://www.lakefrontvenue.com",
+    "phone": "+1-312-555-0456",
+    "email": "contact@lakefrontvenue.com",
+    "stars": 4.9,
+    "reviews": 87,
+    "venue_profile": {
+      "max_capacity": 500,
+      "catering_options": [
+        "both"
+      ],
+      "venue_type": "outdoor",
+      "parking_spaces": 80,
+      "has_stage": false,
+      "has_av_equipment": true,
+      "price_per_person": 150.0,
+      "amenities": {
+        "wifi": true,
+        "air_conditioning": true,
+        "bar": false,
+        "kitchen": true,
+        "outdoor_space": true,
+        "wheelchair_accessible": true
+      },
+      "notes": "Perfect for scenic outdoor weddings and events"
+    }
+  },
+  {
+    "name": "Windy City Catering Co.",
+    "category": "Catering",
+    "contact_type": "vendor",
+    "address": "789 Wacker Dr, Chicago, IL 60606",
+    "website": "https://www.windycitycateringco.com",
+    "phone": "+1-312-555-0789",
+    "email": "service@windycitycateringco.com",
+    "stars": 4.8,
+    "reviews": 145,
+    "venue_profile": null
+  },
+  {
+    "name": "Taste of Chicago Catering",
+    "category": "Catering",
+    "contact_type": "vendor",
+    "address": "321 Navy Pier, Chicago, IL 60611",
+    "website": "https://www.tasteofchicagocatering.com",
+    "phone": "+1-312-555-0321",
+    "email": "catering@tasteofchicagocatering.com",
+    "stars": 4.5,
+    "reviews": 98,
+    "venue_profile": null
+  },
+  {
+    "name": "Capture Moments Photography",
+    "category": "Photography",
+    "contact_type": "vendor",
+    "address": "654 W Randolph St, Chicago, IL 60661",
+    "website": "https://www.capturemomentsphoto.com",
+    "phone": "+1-312-555-0654",
+    "email": "info@capturemomentsphoto.com",
+    "stars": 4.9,
+    "reviews": 210,
+    "venue_profile": null
+  },
+  {
+    "name": "Cityscape Photography",
+    "category": "Photography",
+    "contact_type": "vendor",
+    "address": "987 Superior St, Chicago, IL 60642",
+    "website": "https://www.cityscapephoto.com",
+    "phone": "+1-312-555-0987",
+    "email": "hello@cityscapephoto.com",
+    "stars": 4.7,
+    "reviews": 124,
+    "venue_profile": null
+  },
+  {
+    "name": "Lakeshore Entertainment Services",
+    "category": "Entertainment",
+    "contact_type": "vendor",
+    "address": "159 Rush St, Chicago, IL 60611",
+    "website": "https://www.lakeshoreentertainment.com",
+    "phone": "+1-312-555-0159",
+    "email": "events@lakeshoreentertainment.com",
+    "stars": 4.6,
+    "reviews": 73,
+    "venue_profile": null
+  },
+  {
+    "name": "Chicago Beats DJ and Music",
+    "category": "Entertainment",
+    "contact_type": "vendor",
+    "address": "753 Armitage Ave, Chicago, IL 60614",
+    "website": "https://www.chicagobeatsdj.com",
+    "phone": "+1-312-555-0753",
+    "email": "contact@chicagobeatsdj.com",
+    "stars": 4.8,
+    "reviews": 102,
+    "venue_profile": null
+  },
+  {
+    "name": "Elegant Event Decorations",
+    "category": "Decoration",
+    "contact_type": "vendor",
+    "address": "246 Superior St, Chicago, IL 60654",
+    "website": "https://www.eleganteventdeco.com",
+    "phone": "+1-312-555-0246",
+    "email": "decor@eleganteventdeco.com",
+    "stars": 4.5,
+    "reviews": 65,
+    "venue_profile": null
+  },
+  {
+    "name": "Floral Deco of Chicago",
+    "category": "Decoration",
+    "contact_type": "vendor",
+    "address": "867 Lincoln Ave, Chicago, IL 60614",
+    "website": "https://www.floraldecochicago.com",
+    "phone": "+1-312-555-0867",
+    "email": "sales@floraldecochicago.com",
+    "stars": 4.3,
+    "reviews": 79,
+    "venue_profile": null
+  }
+]

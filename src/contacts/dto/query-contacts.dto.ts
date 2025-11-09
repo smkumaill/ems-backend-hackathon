@@ -1,4 +1,11 @@
-import { IsOptional, IsString, IsInt, Min, IsNumber } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsInt,
+  Min,
+  IsNumber,
+  IsUUID,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class QueryContactsDto {
@@ -38,4 +45,8 @@ export class QueryContactsDto {
   @Type(() => Number)
   @IsNumber()
   minStars?: number;
+
+  @IsOptional()
+  @IsUUID()
+  taskId?: string;
 }

@@ -21,6 +21,7 @@ import {
 } from './dto/manage-contacts.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { QueryContactsDto } from './dto/query-contacts.dto';
+import { ContactMatchPreviewDto } from './dto/match-preview.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Request } from 'express';
 
@@ -66,11 +67,12 @@ export class ContactsController {
       orderBy,
       orderDirection,
       minStars,
+      taskId,
     } = query;
 
     // Handle search
     if (search) {
-      return this.contactsService.search(req.user.id, search);
+      return this.contactsService.search(req.user.id, search, taskId);
     }
 
     // Handle top rated
@@ -79,6 +81,7 @@ export class ContactsController {
         req.user.id,
         minStars,
         take || 10,
+        taskId,
       );
     }
 
@@ -88,6 +91,7 @@ export class ContactsController {
         skip,
         take,
         orderBy: orderBy ? { [orderBy]: orderDirection || 'asc' } : undefined,
+        taskId,
       });
     }
 
@@ -97,6 +101,7 @@ export class ContactsController {
         skip,
         take,
         orderBy: orderBy ? { [orderBy]: orderDirection || 'asc' } : undefined,
+        taskId,
       });
     }
 
@@ -107,6 +112,7 @@ export class ContactsController {
       orderBy: orderBy
         ? { [orderBy]: orderDirection || 'asc' }
         : { name: 'asc' },
+      taskId,
     });
   }
 
@@ -152,5 +158,13 @@ export class ContactsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.contactsService.deleteMany(req.user.id, body.ids);
+  }
+
+  @Post('match-preview')
+  previewMatches(
+    @Body() body: ContactMatchPreviewDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.contactsService.previewMatches(req.user.id, body);
   }
 }

@@ -52,7 +52,6 @@ async function bootstrap() {
     .addTag('workflows')
     .addTag('events')
     .addTag('tasks')
-    .addTag('vendors')
     .addTag('attendees')
     .addTag('email-engine')
     .addTag('gmail')

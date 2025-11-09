@@ -1,5 +1,5 @@
 import { config } from 'dotenv';
-import { EmailGenerationService } from './src/email-engine/email-generation.service';
+import { EmailGenerationService } from '../src/email-engine/email-generation.service';
 import { ConfigService } from '@nestjs/config';
 
 // Load environment variables from .env file
