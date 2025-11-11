@@ -19,6 +19,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AutomationModule } from './automation/automation.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AutomationModule } from './automation/automation.module';
     FeedbackModule,
     DashboardModule,
     AutomationModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [AppService],

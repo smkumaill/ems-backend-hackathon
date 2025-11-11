@@ -1,0 +1,61 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { MessageRole, AgentAction } from './send-message.dto';
+
+export class ToolCall {
+  @ApiProperty({ description: 'Name of the tool being called' })
+  name: string;
+
+  @ApiProperty({ description: 'Arguments for the tool' })
+  arguments: Record<string, any>;
+
+  @ApiPropertyOptional({ description: 'Result of the tool execution' })
+  result?: any;
+
+  @ApiProperty({ description: 'Whether the tool call was successful' })
+  success: boolean;
+
+  @ApiPropertyOptional({ description: 'Error message if tool call failed' })
+  error?: string;
+}
+
+export class AgentResponseDto {
+  @ApiProperty({ description: 'Unique message ID' })
+  id: string;
+
+  @ApiProperty({ description: 'The AI-generated response content' })
+  content: string;
+
+  @ApiProperty({ description: 'Role of the message sender', enum: MessageRole })
+  role: MessageRole;
+
+  @ApiProperty({ description: 'Conversation ID' })
+  conversationId: string;
+
+  @ApiPropertyOptional({
+    description: 'Actions performed by the agent',
+    type: [ToolCall],
+  })
+  toolCalls?: ToolCall[];
+
+  @ApiPropertyOptional({
+    description: 'Suggested follow-up actions',
+    enum: AgentAction,
+    isArray: true,
+  })
+  suggestedActions?: AgentAction[];
+
+  @ApiPropertyOptional({
+    description: 'Additional metadata about the response',
+  })
+  metadata?: Record<string, any>;
+
+  @ApiProperty({ description: 'Timestamp of the message' })
+  timestamp: Date;
+
+  @ApiPropertyOptional({ description: 'Token usage information' })
+  usage?: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}

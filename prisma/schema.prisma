@@ -69,6 +69,7 @@ model User {
   eventMemberships   EventUser[]
   contacts           Contact[]
   emailNotifications EmailNotification[]
+  aiConversations    AiConversation[]
   organizationId     String
   organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdAt          DateTime            @default(now())
@@ -510,4 +511,50 @@ model TaskEmailTemplate {
   @@unique([taskId, templateType])
   @@index([taskId])
   @@map("task_email_templates")
+}
+
+enum ConversationContext {
+  EMAIL
+  WORKFLOW
+  CONTACT
+  EVENT
+  GENERAL
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model AiConversation {
+  id        String               @id @default(uuid())
+  userId    String
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  context   ConversationContext? @default(GENERAL)
+  contextId String? // Reference to related entity (email, workflow, etc.)
+  metadata  Json? // Additional context data
+  messages  AiMessage[]
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([contextId])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String         @id @default(uuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String         @db.Text
+  toolCalls      Json? // Array of tool calls made by the agent
+  metadata       Json? // Additional metadata (token usage, etc.)
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("ai_messages")
 }
