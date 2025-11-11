@@ -655,64 +655,75 @@ export class GmailWebhookService {
         });
       }
 
-      // Save the generated response as a draft in the database
+      // Send the AI-generated response directly
       const fullEmailBody = `${generatedResponse.body}\n\n${generatedResponse.signature}`;
 
-      const draftEmail = await this.prisma.email.create({
-        data: {
-          workflowId: originalEmail.workflowId,
-          eventId: originalEmail.eventId,
-          taskId: originalEmail.taskId,
-          recipientType: originalEmail.recipientType,
-          recipientId: originalEmail.recipientId,
-          recipientEmail: receivedMessage.from, // Reply to the sender
-          recipientName: this.extractNameFromEmail(receivedMessage.from),
-          contactId: originalEmail.contactId,
-          attendeeId: originalEmail.attendeeId,
-          subject: generatedResponse.subject,
-          body: fullEmailBody,
-          stage: originalEmail.stage,
-          status: 'draft', // Save as draft for user approval
-          gmailThreadId: receivedMessage.threadId, // Same thread
-          parentEmailId: replyEmailId, // Link to the received reply
-          metadata: {
-            isAiGenerated: true,
-            tone: generatedResponse.tone,
-            suggestions: generatedResponse.suggestions,
-            generatedAt: new Date(),
-            needsApproval: true,
-          },
-        },
-      });
-
-      this.logger.log('✅ AI-generated response saved as draft');
-      this.logger.log(`   Draft Email ID: ${draftEmail.id}`);
-      this.logger.log(`   Status: ${draftEmail.status}`);
-      this.logger.log('   User can review and approve to send');
-
-      // Replace any previous drafts in this thread (keep only the latest)
-      try {
-        const oldDrafts = await this.prisma.email.findMany({
-          where: {
-            gmailThreadId: receivedMessage.threadId,
-            status: 'draft',
-            id: { not: draftEmail.id },
+      // Get the user who owns this email/workflow
+      // First, try to get from the event owners
+      let userId: string | null = null;
+      
+      if (originalEmail.eventId) {
+        const event = await this.prisma.event.findUnique({
+          where: { id: originalEmail.eventId },
+          include: { owners: { select: { userId: true }, take: 1 } },
+        });
+        userId = event?.owners?.[0]?.userId || null;
+      }
+      
+      // If no user found from event, try to find a user with Gmail access
+      if (!userId) {
+        const userWithGmail = await this.prisma.user.findFirst({
+          where: { 
+            gmailAccessToken: { not: null },
+            organizationId: originalEmail.event?.organizationId || undefined,
           },
           select: { id: true },
         });
-        if (oldDrafts.length > 0) {
-          await this.prisma.email.deleteMany({
-            where: { id: { in: oldDrafts.map((d) => d.id) } },
-          });
-          this.logger.log(
-            `🧹 Replaced ${oldDrafts.length} older draft(s) in thread ${receivedMessage.threadId}`,
-          );
-        }
-      } catch (cleanupErr) {
-        this.logger.warn(
-          `Could not cleanup older drafts for thread ${receivedMessage.threadId}: ${cleanupErr?.message || cleanupErr}`,
-        );
+        userId = userWithGmail?.id || null;
       }
+
+      if (!userId) {
+        this.logger.error('❌ Could not find user to send email from');
+        return;
+      }
+
+      // Get threading headers for proper reply
+      const headers = await this.gmailService.getLastMessageHeaders(
+        userId,
+        receivedMessage.threadId,
+      );
+
+      this.logger.log('📤 Sending AI-generated response directly...');
+
+      // Send the email using Gmail service
+      const sendResult = await this.gmailService.sendEmail(userId, {
+        to: receivedMessage.from,
+        subject: generatedResponse.subject,
+        body: fullEmailBody,
+        threadId: receivedMessage.threadId,
+        inReplyTo: headers.messageIdHeader,
+        references: headers.references,
+        workflowId: originalEmail.workflowId,
+        eventId: originalEmail.eventId,
+        taskId: originalEmail.taskId,
+        recipientType: originalEmail.recipientType,
+        recipientId: originalEmail.recipientId,
+        contactId: originalEmail.contactId,
+        attendeeId: originalEmail.attendeeId,
+        metadata: {
+          isAiGenerated: true,
+          tone: generatedResponse.tone,
+          suggestions: generatedResponse.suggestions,
+          generatedAt: new Date(),
+          autoSent: true,
+          parentEmailId: replyEmailId,
+        },
+      });
+
+      this.logger.log('✅ AI-generated response sent successfully');
+      this.logger.log(`   Email ID: ${sendResult.emailId}`);
+      this.logger.log(`   Message ID: ${sendResult.messageId}`);
+      this.logger.log(`   Thread ID: ${sendResult.threadId}`);
     } catch (error) {
       this.logger.error('❌ Error generating AI response:', error.message);
       // Don't throw - we don't want to fail the webhook if AI generation fails
