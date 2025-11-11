@@ -137,7 +137,12 @@ export class AiService {
             result: { eventId: event.id },
           }],
           suggestedActions: [],
-          metadata: { event, eventData: validation.extractedData },
+          metadata: { 
+            event, 
+            eventData: validation.extractedData,
+            isComplete: true,
+            eventCreated: true,
+          },
           usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         };
 
@@ -188,6 +193,12 @@ export class AiService {
           usage: aiResponse.usage,
           suggestedActions: aiResponse.suggestedActions,
           ...(eventCreated && { eventCreated: true }),
+          ...(aiResponse.metadata?.isComplete !== undefined && { 
+            isComplete: aiResponse.metadata.isComplete 
+          }),
+          ...(aiResponse.metadata?.missingFields && { 
+            missingFields: aiResponse.metadata.missingFields 
+          }),
         },
       },
     });
@@ -202,6 +213,8 @@ export class AiService {
       metadata: aiResponse.metadata,
       timestamp: assistantMessage.createdAt,
       usage: aiResponse.usage,
+      isComplete: aiResponse.metadata?.isComplete || false,
+      missingFields: aiResponse.metadata?.missingFields || [],
     };
   }
 

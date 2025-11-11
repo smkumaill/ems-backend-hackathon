@@ -58,4 +58,17 @@ export class AgentResponseDto {
     completionTokens: number;
     totalTokens: number;
   };
+
+  @ApiPropertyOptional({
+    description:
+      'Indicates if the information gathering process is complete (for multi-step flows like event creation)',
+  })
+  isComplete?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'List of fields that are still missing (for information gathering flows)',
+    type: [String],
+  })
+  missingFields?: string[];
 }
