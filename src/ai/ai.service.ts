@@ -154,6 +154,7 @@ export class AiService {
             isComplete: true,
             eventCreated: true,
             informationCompletion: 100,
+            eventId: event.id, // Add to metadata as well
           },
           usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         };
@@ -234,6 +235,7 @@ export class AiService {
       isComplete: aiResponse.metadata?.isComplete || false,
       missingFields: aiResponse.metadata?.missingFields || [],
       informationCompletion: aiResponse.metadata?.informationCompletion,
+      eventId: aiResponse.metadata?.eventId, // Add eventId at top level
     };
   }
 

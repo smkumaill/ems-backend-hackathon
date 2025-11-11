@@ -79,4 +79,10 @@ export class AgentResponseDto {
     maximum: 100,
   })
   informationCompletion?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'The ID of the created event (for event creation flows when complete)',
+  })
+  eventId?: string;
 }
