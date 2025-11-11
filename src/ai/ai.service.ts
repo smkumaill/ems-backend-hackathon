@@ -28,11 +28,22 @@ export class AiService {
     userId: string,
     createConversationDto: CreateConversationDto,
   ) {
+    // Map DTO context to Prisma enum (lowercase to uppercase)
+    const contextMap = {
+      email: 'EMAIL',
+      workflow: 'WORKFLOW',
+      contact: 'CONTACT',
+      event: 'EVENT',
+      general: 'GENERAL',
+    };
+
     const conversation = await this.prisma.aiConversation.create({
       data: {
         userId,
         title: createConversationDto.title,
-        context: createConversationDto.context as any,
+        context: createConversationDto.context 
+          ? contextMap[createConversationDto.context] as any
+          : undefined,
         contextId: createConversationDto.contextId,
         metadata: createConversationDto.metadata || {},
       },
@@ -142,6 +153,7 @@ export class AiService {
             eventData: validation.extractedData,
             isComplete: true,
             eventCreated: true,
+            informationCompletion: 100,
           },
           usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         };
@@ -158,6 +170,11 @@ export class AiService {
           ? `Great! Here's what I have so far:\n\n${summary}\n\n` 
           : '';
 
+        // Calculate percentage: 9 required fields total
+        const totalRequiredFields = 9;
+        const collectedFields = totalRequiredFields - validation.missingFields.length;
+        const informationCompletion = Math.round((collectedFields / totalRequiredFields) * 100);
+
         aiResponse = {
           content: `${progressMessage}${validation.nextQuestion}`,
           toolCalls: [],
@@ -166,6 +183,7 @@ export class AiService {
             eventData: validation.extractedData,
             missingFields: validation.missingFields,
             isComplete: false,
+            informationCompletion,
           },
           usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         };
@@ -215,6 +233,7 @@ export class AiService {
       usage: aiResponse.usage,
       isComplete: aiResponse.metadata?.isComplete || false,
       missingFields: aiResponse.metadata?.missingFields || [],
+      informationCompletion: aiResponse.metadata?.informationCompletion,
     };
   }
 

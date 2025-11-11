@@ -71,4 +71,12 @@ export class AgentResponseDto {
     type: [String],
   })
   missingFields?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Percentage of information gathered (0-100) for multi-step flows',
+    minimum: 0,
+    maximum: 100,
+  })
+  informationCompletion?: number;
 }
