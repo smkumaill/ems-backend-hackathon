@@ -1,10 +1,11 @@
 // gmail.service.ts
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { google, gmail_v1 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
+import { CommunicationStageService } from '../email-engine/communication-stage.service';
 import { Email as EmailModel } from '@prisma/client';
 
 import * as dns from 'node:dns';
@@ -58,6 +59,7 @@ export class GmailService {
     private configService: ConfigService,
     private prisma: PrismaService,
     private readonly automationService: AutomationService,
+    @Optional() private readonly communicationStageService?: CommunicationStageService,
   ) {
     // Prefer IPv4 globally when both A/AAAA exist
     try {
@@ -466,6 +468,11 @@ export class GmailService {
         response.data.threadId || '',
       );
       this.logger.log(`✅ Email saved to database with ID: ${savedEmail.id}`);
+
+      // Update communication stage to AWAITING_REPLY
+      if (this.communicationStageService && savedEmail) {
+        await this.communicationStageService.markAsAwaitingReply(savedEmail.id);
+      }
 
       await this.triggerCommunicationStageEvaluation(savedEmail);
 

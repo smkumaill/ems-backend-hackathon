@@ -407,7 +407,8 @@ model Email {
   attendee       Attendee?     @relation(fields: [attendeeId], references: [id], onDelete: SetNull)
   subject        String
   body           String
-  stage          String // initial-inquiry, follow-up, negotiation, final-confirmation
+  stage          String // initial-inquiry, follow-up, negotiation, final-confirmation (legacy)
+  communicationStage CommunicationStage? // New: AWAITING_REPLY or WAITING_FOR_DECISION
   status         String        @default("draft") // draft, sent, replied, failed
 
   // Gmail integration fields
@@ -525,6 +526,11 @@ enum MessageRole {
   USER
   ASSISTANT
   SYSTEM
+}
+
+enum CommunicationStage {
+  AWAITING_REPLY
+  WAITING_FOR_DECISION
 }
 
 model AiConversation {

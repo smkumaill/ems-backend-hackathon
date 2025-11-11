@@ -4,6 +4,7 @@ import { gmail_v1 } from 'googleapis';
 import { PrismaService } from '../prisma/prisma.service';
 import { GmailService } from './gmail.service';
 import { EmailGenerationService } from '../email-engine/email-generation.service';
+import { CommunicationStageService } from '../email-engine/communication-stage.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EmailNotificationPayload } from '../notifications/dto/email-notification.dto';
 import { AutomationService } from '../automation/automation.service';
@@ -25,6 +26,7 @@ export class GmailWebhookService {
     private prisma: PrismaService,
     private gmailService: GmailService,
     private emailGenerationService: EmailGenerationService,
+    private readonly communicationStageService: CommunicationStageService,
     private readonly notificationsService: NotificationsService,
     private readonly automationService: AutomationService,
   ) {
@@ -724,6 +726,26 @@ export class GmailWebhookService {
       this.logger.log(`   Email ID: ${sendResult.emailId}`);
       this.logger.log(`   Message ID: ${sendResult.messageId}`);
       this.logger.log(`   Thread ID: ${sendResult.threadId}`);
+
+      // Analyze if we have all information needed
+      const allInfoGathered = await this.analyzeIfAllInformationGathered(
+        generatedResponse.body,
+        [], // Not needed for heuristic analysis
+      );
+
+      if (allInfoGathered) {
+        // Mark as waiting for decision
+        if (sendResult.emailId) {
+          await this.communicationStageService.markAsWaitingForDecision(
+            sendResult.emailId,
+          );
+          this.logger.log(
+            `📊 Thread marked as WAITING_FOR_DECISION (all info gathered)`,
+          );
+        }
+      }
+      // Otherwise it remains AWAITING_REPLY (already set by sendEmail)
+
     } catch (error) {
       this.logger.error('❌ Error generating AI response:', error.message);
       // Don't throw - we don't want to fail the webhook if AI generation fails
@@ -1045,6 +1067,63 @@ export class GmailWebhookService {
     }
 
     return cleaned.join('\n').trim();
+  }
+
+  /**
+   * Analyze if all necessary information has been gathered from the conversation
+   * Uses AI to determine if we have enough details to make a decision
+   */
+  private async analyzeIfAllInformationGathered(
+    aiResponse: string,
+    conversationHistory: Array<{ role: string; content: string }>,
+  ): Promise<boolean> {
+    try {
+      // Simple heuristic analysis
+      // Check if the AI response indicates information is complete
+      const completionIndicators = [
+        'all the information',
+        'everything we need',
+        'all details',
+        'complete information',
+        'ready to proceed',
+        'have all',
+        'fully informed',
+        'ready for decision',
+        'waiting for your decision',
+        'let me know how you',
+      ];
+
+      const responseText = aiResponse.toLowerCase();
+      const hasCompletionIndicator = completionIndicators.some((indicator) =>
+        responseText.includes(indicator),
+      );
+
+      // Check if response is asking for more information
+      const askingForMore = [
+        'could you',
+        'can you provide',
+        'please confirm',
+        'need to know',
+        'let me know',
+        'what about',
+        'would you like',
+        'which',
+        'when',
+        'where',
+        '?',
+      ];
+
+      const lastMessage = aiResponse.trim().split('\n').pop() || '';
+      const isAsking = askingForMore.some((phrase) =>
+        lastMessage.toLowerCase().includes(phrase),
+      );
+
+      // If we have completion indicators and not asking for more, info is gathered
+      return hasCompletionIndicator && !isAsking;
+    } catch (error) {
+      this.logger.error('Error analyzing information completeness:', error);
+      return false; // Default to not complete
+    }
   }
 
   /**
