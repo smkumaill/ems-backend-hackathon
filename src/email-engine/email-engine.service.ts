@@ -1115,7 +1115,7 @@ INSTRUCTIONS:
 - If a signature template is provided or sender fields exist in context (e.g., senderName, senderCompany, senderEmail, senderPhone), also return a personalized signature string using only those values. Do not invent missing details.`;
 
     try {
-      // Use the existing email generation service's OpenAI client
+      // Use the existing email generation service's Gemini client
       const personalizedContent =
         await this.emailGenerationService.personalizeEmail(
           systemPrompt,

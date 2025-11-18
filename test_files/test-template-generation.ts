@@ -8,8 +8,13 @@ config();
 // Mock ConfigService for testing
 class TestConfigService extends ConfigService {
   get(key: string): string | undefined {
-    if (key === 'OPENAI_API_KEY') {
-      return process.env.OPENAI_API_KEY || undefined;
+    if (key === 'GEMINI_API_KEY') {
+      return (
+        process.env.GEMINI_API_KEY ||
+        process.env.AI_API_KEY ||
+        process.env.GOOGLE_API_KEY ||
+        undefined
+      );
     }
     return undefined;
   }
@@ -122,13 +127,13 @@ async function testTemplateGeneration() {
     console.error('❌ Error generating templates:', error.message);
     
     if (error.message.includes('API key')) {
-      console.log('\n💡 Note: Make sure your OpenAI API key is set in the .env file');
+      console.log('\n💡 Note: Make sure your Gemini API key is set in the .env file');
     }
     
     console.log('\n🔍 Debug info:');
-    console.log('- Check if OpenAI API key is configured');
+    console.log('- Check if Gemini API key is configured');
     console.log('- Verify network connectivity');  
-    console.log('- Ensure OpenAI service is accessible');
+    console.log('- Ensure Gemini service is accessible');
   }
 }
 

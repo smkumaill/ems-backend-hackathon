@@ -1,16 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { AgentAction, MessageRole } from '../dto';
+import { AgentAction } from '../dto';
 import { ToolCall } from '../dto/agent-response.dto';
-import { OpenAIProvider } from '../providers/openai.provider';
+import {
+  GeminiProvider,
+  GeminiChatMessage,
+} from '../providers/gemini.provider';
 import { ContextService } from '../services/context.service';
-import { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+
+interface ConversationHistoryMessage {
+  role: string;
+  content: string;
+}
 
 interface GenerateResponseParams {
   conversationId: string;
   userId: string;
   message: string;
-  history: any[];
+  history: ConversationHistoryMessage[];
   enabledActions?: AgentAction[];
   context?: Record<string, any>;
 }
@@ -30,15 +36,14 @@ interface AgentResponse {
 @Injectable()
 export class AiAgentService {
   constructor(
-    private readonly configService: ConfigService,
-    private readonly openaiProvider: OpenAIProvider,
+    private readonly geminiProvider: GeminiProvider,
     private readonly contextService: ContextService,
   ) {}
 
   async generateResponse(
     params: GenerateResponseParams,
   ): Promise<AgentResponse> {
-    const { message, history, userId, enabledActions, context } = params;
+    const { message, history, userId } = params;
 
     // Gather user context
     const userContext = await this.contextService.gatherUserContext(userId, {
@@ -54,7 +59,7 @@ export class AiAgentService {
     const contextPrompt = this.contextService.buildContextPrompt(userContext);
 
     // Build system message
-    const systemMessage: ChatCompletionMessageParam = {
+    const systemMessage: GeminiChatMessage = {
       role: 'system',
       content: `You are an intelligent assistant for an Event Management System (EMS). Your role is to help users manage their events, contacts, emails, workflows, and tasks efficiently.
 
@@ -72,7 +77,7 @@ Be helpful, concise, and actionable in your responses. When users ask about thei
     };
 
     // Build conversation history
-    const messages: ChatCompletionMessageParam[] = [systemMessage];
+    const messages: GeminiChatMessage[] = [systemMessage];
 
     // Add conversation history (last 10 messages)
     history.slice(-10).forEach((msg) => {
@@ -88,8 +93,8 @@ Be helpful, concise, and actionable in your responses. When users ask about thei
       content: message,
     });
 
-    // Generate response using OpenAI
-    const aiResponse = await this.openaiProvider.generateChatCompletion(
+    // Generate response using Gemini
+    const aiResponse = await this.geminiProvider.generateChatCompletion(
       messages,
       {
         temperature: 0.7,
@@ -106,6 +111,76 @@ Be helpful, concise, and actionable in your responses. When users ask about thei
       suggestedActions,
       metadata: { userContext: userContext.stats },
       usage: aiResponse.usage,
+    };
+  }
+
+  async streamResponse(params: GenerateResponseParams): Promise<{
+    stream: AsyncGenerator<string>;
+    finalResponse: Promise<AgentResponse>;
+  }> {
+    const { message, history, userId } = params;
+
+    const userContext = await this.contextService.gatherUserContext(userId, {
+      includeEmails: true,
+      includeWorkflows: true,
+      includeContacts: true,
+      includeEvents: true,
+      emailLimit: 5,
+      contactLimit: 5,
+    });
+
+    const contextPrompt = this.contextService.buildContextPrompt(userContext);
+
+    const systemMessage: GeminiChatMessage = {
+      role: 'system',
+      content: `You are an intelligent assistant for an Event Management System (EMS). Your role is to help users manage their events, contacts, emails, workflows, and tasks efficiently.
+
+${contextPrompt}
+
+Available capabilities:
+- Create and send emails
+- Manage workflows and automate tasks
+- Search and organize contacts
+- Schedule events
+- Generate email templates
+- Analyze data and provide insights
+
+Be helpful, concise, and actionable in your responses. When users ask about their data, reference the context provided above.`,
+    };
+
+    const messages: GeminiChatMessage[] = [systemMessage];
+
+    history.slice(-10).forEach((msg) => {
+      messages.push({
+        role: msg.role.toLowerCase() as 'user' | 'assistant' | 'system',
+        content: msg.content,
+      });
+    });
+
+    messages.push({
+      role: 'user',
+      content: message,
+    });
+
+    const { stream, finalResponse } =
+      await this.geminiProvider.streamChatCompletion(messages, {
+        temperature: 0.7,
+        maxTokens: 1500,
+      });
+
+    const suggestedActions = this.getSuggestedActions(message);
+
+    const finalAgentResponse = finalResponse.then((aiResponse) => ({
+      content: aiResponse.content,
+      toolCalls: aiResponse.toolCalls as ToolCall[],
+      suggestedActions,
+      metadata: { userContext: userContext.stats },
+      usage: aiResponse.usage,
+    }));
+
+    return {
+      stream,
+      finalResponse: finalAgentResponse,
     };
   }
 
@@ -160,87 +235,94 @@ Be helpful, concise, and actionable in your responses. When users ask about thei
         name: toolName,
         arguments: args,
         success: false,
-        error: error.message,
+        error:
+          error instanceof Error ? error.message : 'Unknown error occurred',
       };
     }
   }
 
   // Placeholder tool implementations
-  private async createEmail(
+  private createEmail(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement email creation
-    return {
+    return Promise.resolve({
       name: 'create_email',
       arguments: args,
       success: true,
       result: { message: 'Email creation not yet implemented' },
-    };
+    });
   }
 
-  private async searchContacts(
+  private searchContacts(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement contact search
-    return {
+    return Promise.resolve({
       name: 'search_contacts',
       arguments: args,
       success: true,
       result: { message: 'Contact search not yet implemented' },
-    };
+    });
   }
 
-  private async updateWorkflow(
+  private updateWorkflow(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement workflow update
-    return {
+    return Promise.resolve({
       name: 'update_workflow',
       arguments: args,
       success: true,
       result: { message: 'Workflow update not yet implemented' },
-    };
+    });
   }
 
-  private async scheduleEvent(
+  private scheduleEvent(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement event scheduling
-    return {
+    return Promise.resolve({
       name: 'schedule_event',
       arguments: args,
       success: true,
       result: { message: 'Event scheduling not yet implemented' },
-    };
+    });
   }
 
-  private async generateTemplate(
+  private generateTemplate(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement template generation
-    return {
+    return Promise.resolve({
       name: 'generate_template',
       arguments: args,
       success: true,
       result: { message: 'Template generation not yet implemented' },
-    };
+    });
   }
 
-  private async analyzeData(
+  private analyzeData(
     args: Record<string, any>,
     userId: string,
   ): Promise<ToolCall> {
+    void userId;
     // TODO: Implement data analysis
-    return {
+    return Promise.resolve({
       name: 'analyze_data',
       arguments: args,
       success: true,
       result: { message: 'Data analysis not yet implemented' },
-    };
+    });
   }
 }

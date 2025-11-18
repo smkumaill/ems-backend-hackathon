@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
 import { CommunicationStageService } from '../email-engine/communication-stage.service';
 import { Email as EmailModel } from '@prisma/client';
+import { PubSub } from '@google-cloud/pubsub';
 
 import * as dns from 'node:dns';
 import * as https from 'node:https';
@@ -54,6 +55,10 @@ export class GmailService {
   private readonly logger = new Logger(GmailService.name);
   private oauth2Client!: OAuth2Client;
   private readonly httpsAgent: https.Agent;
+  private readonly pubsub?: PubSub;
+  private readonly gcpProjectId?: string;
+  private readonly pubsubSubscriptionName: string;
+  private readonly webhookUrl?: string;
 
   constructor(
     private configService: ConfigService,
@@ -77,6 +82,26 @@ export class GmailService {
 
     // Init OAuth client that uses the same agent for token calls
     this.initializeOAuth2Client();
+
+    this.gcpProjectId = this.configService.get<string>('GOOGLE_CLOUD_PROJECT_ID') || undefined;
+    this.pubsubSubscriptionName =
+      this.configService.get<string>('GMAIL_PUBSUB_SUBSCRIPTION') || 'gmail-webhook-sub';
+    this.webhookUrl = this.configService.get<string>('GMAIL_WEBHOOK_URL') || undefined;
+
+    if (this.gcpProjectId) {
+      try {
+        this.pubsub = new PubSub({
+          projectId: this.gcpProjectId,
+        });
+        this.logger.log('✅ Google Pub/Sub client initialized');
+      } catch (error: any) {
+        this.logger.warn(
+          `⚠️  Failed to initialize Pub/Sub client: ${error?.message || 'Unknown error'}`,
+        );
+      }
+    } else {
+      this.logger.warn('⚠️  GOOGLE_CLOUD_PROJECT_ID not configured; cannot manage Pub/Sub automatically');
+    }
   }
 
   /**
@@ -133,6 +158,47 @@ export class GmailService {
       lookup: forceIPv4Lookup, // default lookup for requests using this agent
     };
     return new https.Agent(agentOptions as any);
+  }
+
+  private async ensurePubSubSubscription(topicFullName: string): Promise<void> {
+    if (!this.pubsub) {
+      this.logger.warn('⚠️  Pub/Sub client unavailable; cannot verify subscription');
+      return;
+    }
+
+    if (!this.webhookUrl) {
+      this.logger.warn('⚠️  GMAIL_WEBHOOK_URL not configured; cannot configure Pub/Sub push endpoint');
+      return;
+    }
+
+    const subscriptionPath = `projects/${this.gcpProjectId}/subscriptions/${this.pubsubSubscriptionName}`;
+    const subscription = this.pubsub.subscription(this.pubsubSubscriptionName);
+    const topic = this.pubsub.topic(topicFullName);
+
+    try {
+      const [exists] = await subscription.exists();
+      if (!exists) {
+        this.logger.log(
+          `🔧 Creating Pub/Sub subscription ${this.pubsubSubscriptionName} with push endpoint ${this.webhookUrl}`,
+        );
+        await topic.createSubscription(this.pubsubSubscriptionName, {
+          pushEndpoint: this.webhookUrl,
+          ackDeadlineSeconds: 10,
+        });
+        this.logger.log(`✅ Pub/Sub subscription ${subscriptionPath} created`);
+      } else {
+        await subscription.setMetadata({
+          pushConfig: {
+            pushEndpoint: this.webhookUrl,
+          },
+        });
+        this.logger.log(`🔁 Pub/Sub subscription ${subscriptionPath} push endpoint updated`);
+      }
+    } catch (error: any) {
+      this.logger.error(
+        `❌ Failed to ensure Pub/Sub subscription ${subscriptionPath}: ${error?.message || error}`,
+      );
+    }
   }
 
   private initializeOAuth2Client() {
@@ -221,11 +287,17 @@ export class GmailService {
       });
 
       this.logger.log('✅ Gmail account connected successfully');
+      console.log('==========================================');
+      console.log('🔔 WEBHOOK REGISTRATION STARTING');
+      console.log(`User ID: ${userId}`);
+      console.log(`Gmail Email: ${gmailEmail}`);
+      console.log('==========================================');
 
       // (Optional) Enable webhooks; non-fatal on failure
-      await this.setupWebhooksForUser(userId).catch((e) =>
-        this.logger.warn(`Webhook setup skipped: ${e.message}`),
-      );
+      await this.setupWebhooksForUser(userId).catch((e) => {
+        console.log('⚠️  WEBHOOK SETUP FAILED:', e.message);
+        this.logger.warn(`Webhook setup skipped: ${e.message}`);
+      });
 
       return {
         success: true,
@@ -242,14 +314,23 @@ export class GmailService {
    * Set up Gmail push notifications (webhooks) for a user
    * This is called automatically when connecting Gmail
    */
-  private async setupWebhooksForUser(userId: string, skipWebhookCheck = false): Promise<void> {
+  async setupWebhooksForUser(userId: string, skipWebhookCheck = false): Promise<void> {
     try {
+      console.log('==========================================');
+      console.log(`🔔 WEBHOOK SETUP CALLED - ${new Date().toISOString()}`);
+      console.log(`User ID: ${userId}`);
+      console.log(`Skip Webhook Check: ${skipWebhookCheck}`);
+      console.log('==========================================');
       this.logger.log(`🔔 Setting up Gmail webhooks for user ${userId}...`);
 
       const projectId = this.configService.get<string>('GOOGLE_CLOUD_PROJECT_ID');
       const topicName = this.configService.get<string>('GMAIL_PUBSUB_TOPIC') || 'gmail-notifications';
 
+      console.log(`Project ID: ${projectId}`);
+      console.log(`Topic Name: ${topicName}`);
+
       if (!projectId) {
+        console.log('⚠️  NO PROJECT ID - WEBHOOK SETUP ABORTED');
         this.logger.warn('⚠️  GOOGLE_CLOUD_PROJECT_ID not configured - skipping webhook setup');
         this.logger.warn('   Add GOOGLE_CLOUD_PROJECT_ID to .env to enable push notifications');
         return;
@@ -257,6 +338,8 @@ export class GmailService {
 
       const gmail = await this.getGmailClient(userId, skipWebhookCheck);
       const fullTopicName = `projects/${projectId}/topics/${topicName}`;
+
+      await this.ensurePubSubSubscription(fullTopicName);
 
       // Enable push notifications (watch)
       const response = await gmail.users.watch({
@@ -284,7 +367,20 @@ export class GmailService {
       this.logger.log(`   History ID: ${historyId}`);
       this.logger.log(`   Expires: ${expirationDate ? expirationDate.toISOString() : 'N/A'}`);
       this.logger.log(`   Topic: ${fullTopicName}`);
+      
+      console.log('==========================================');
+      console.log('✅ WEBHOOK REGISTRATION SUCCESS');
+      console.log(`History ID: ${historyId}`);
+      console.log(`Expiration: ${expirationDate ? expirationDate.toISOString() : 'N/A'}`);
+      console.log(`Topic: ${fullTopicName}`);
+      console.log(`Registered at: ${new Date().toISOString()}`);
+      console.log('==========================================');
     } catch (error: any) {
+      console.log('==========================================');
+      console.log('❌ WEBHOOK REGISTRATION FAILED');
+      console.log(`Error: ${error.message}`);
+      console.log(`Stack: ${error.stack}`);
+      console.log('==========================================');
       // Don't fail the connection if webhook setup fails
       this.logger.error(`⚠️  Failed to set up webhooks (continuing anyway): ${error.message}`);
       this.logger.error(`   Gmail connection is still active, but push notifications may be disabled`);

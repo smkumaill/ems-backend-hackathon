@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { OpenAIProvider } from '../providers/openai.provider';
+import { GeminiProvider } from '../providers/gemini.provider';
 
 export interface EventCreationData {
   title?: string;
@@ -58,7 +58,7 @@ export class EventCreationAgent {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly openaiProvider: OpenAIProvider,
+    private readonly geminiProvider: GeminiProvider,
   ) {}
 
   /**
@@ -81,10 +81,10 @@ User's Latest Message: "${userMessage}"
 Extract and return ONLY the fields that are mentioned or can be inferred from the user's message. Return as JSON.
 
 Required fields:
-${this.requiredFields.map(f => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
+${this.requiredFields.map((f) => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
 
 Optional fields:
-${this.optionalFields.map(f => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
+${this.optionalFields.map((f) => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
 
 IMPORTANT RULES:
 1. Only extract information explicitly mentioned or clearly implied
@@ -103,8 +103,10 @@ Example response:
   "expectedAttendees": 200
 }`;
 
+    let updatedData: EventCreationData = { ...currentData };
+
     try {
-      const response = await this.openaiProvider.generateChatCompletion(
+      const response = await this.geminiProvider.generateChatCompletion(
         [
           { role: 'system', content: extractionPrompt },
           { role: 'user', content: userMessage },
@@ -122,25 +124,38 @@ Example response:
           .replace(/```json\n?/g, '')
           .replace(/```\n?/g, '')
           .trim();
-        extractedData = JSON.parse(cleanedContent);
-      } catch (e) {
-        this.logger.warn('Failed to parse extracted data, using empty object');
+        const parsed: unknown = JSON.parse(cleanedContent);
+        if (parsed && typeof parsed === 'object') {
+          extractedData = parsed as Partial<EventCreationData>;
+        }
+      } catch (error) {
+        this.logger.warn(
+          'Failed to parse extracted data, using empty object',
+          error instanceof Error ? error.stack : String(error),
+        );
       }
 
       // Merge with current data
-      const updatedData: EventCreationData = {
+      updatedData = {
         ...currentData,
         ...extractedData,
       };
 
       // Validate and check missing fields
-      const validation = await this.validateEventData(
-        updatedData,
-        conversationHistory,
-      );
+      const validation = await this.validateEventData(updatedData);
 
       return validation;
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes('Gemini returned an empty response')
+      ) {
+        this.logger.warn(
+          'Gemini returned an empty response while extracting event data; falling back to generic question.',
+        );
+        return this.buildFallbackValidation(updatedData);
+      }
+
       this.logger.error('Error extracting event data', error);
       throw error;
     }
@@ -149,10 +164,7 @@ Example response:
   /**
    * Validate if all required fields are present and generate next question
    */
-  async validateEventData(
-    data: EventCreationData,
-    conversationHistory: Array<{ role: string; content: string }>,
-  ): Promise<ValidationResult> {
+  async validateEventData(data: EventCreationData): Promise<ValidationResult> {
     this.logger.debug('Validating event data');
 
     // Check which required fields are missing
@@ -174,7 +186,6 @@ Example response:
     const nextQuestion = await this.generateFollowUpQuestion(
       missingFields,
       data,
-      conversationHistory,
     );
 
     return {
@@ -191,7 +202,6 @@ Example response:
   private async generateFollowUpQuestion(
     missingFields: string[],
     currentData: EventCreationData,
-    conversationHistory: Array<{ role: string; content: string }>,
   ): Promise<string> {
     // Take the first 3 missing fields to ask about
     const fieldsToAskAbout = missingFields.slice(0, 3);
@@ -199,13 +209,15 @@ Example response:
     const questionPrompt = `You are a friendly event planning assistant. Generate a natural, conversational question to gather missing event information.
 
 Current Event Information:
-${Object.entries(currentData)
-  .filter(([_, value]) => value)
-  .map(([key, value]) => `- ${key}: ${value}`)
-  .join('\n') || 'None yet'}
+${
+  Object.entries(currentData)
+    .filter(([, value]) => value)
+    .map(([key, value]) => `- ${key}: ${value}`)
+    .join('\n') || 'None yet'
+}
 
 Missing Required Information:
-${fieldsToAskAbout.map(f => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
+${fieldsToAskAbout.map((f) => `- ${f}: ${this.fieldDescriptions[f]}`).join('\n')}
 
 Generate ONE friendly question that asks for ${fieldsToAskAbout.length === 1 ? 'this information' : 'these details'}. 
 - Be conversational and natural
@@ -216,7 +228,7 @@ Generate ONE friendly question that asks for ${fieldsToAskAbout.length === 1 ? '
 Return ONLY the question, no additional text.`;
 
     try {
-      const response = await this.openaiProvider.generateChatCompletion(
+      const response = await this.geminiProvider.generateChatCompletion(
         [
           { role: 'system', content: questionPrompt },
           {
@@ -232,7 +244,16 @@ Return ONLY the question, no additional text.`;
 
       return response.content.trim();
     } catch (error) {
-      this.logger.error('Error generating follow-up question', error);
+      if (
+        error instanceof Error &&
+        error.message.includes('Gemini returned an empty response')
+      ) {
+        this.logger.warn(
+          'Gemini returned an empty response when generating a follow-up question; using a generic prompt.',
+        );
+      } else {
+        this.logger.error('Error generating follow-up question', error);
+      }
       // Fallback to a generic question
       return this.getGenericQuestion(fieldsToAskAbout[0]);
     }
@@ -242,40 +263,56 @@ Return ONLY the question, no additional text.`;
    * Fallback generic questions
    */
   private getGenericQuestion(field: string): string {
-    const genericQuestions = {
-      title: "What would you like to call this event?",
-      type: "What type of event is this? (e.g., conference, wedding, corporate event)",
-      startDate: "When does the event start? Please provide the date.",
-      startTime: "What time does the event begin?",
-      endDate: "When does the event end? Please provide the date.",
-      endTime: "What time will the event conclude?",
-      expectedAttendees: "How many people are you expecting to attend?",
+    const genericQuestions: Record<string, string> = {
+      title: 'What would you like to call this event?',
+      type: 'What type of event is this? (e.g., conference, wedding, corporate event)',
+      startDate: 'When does the event start? Please provide the date.',
+      startTime: 'What time does the event begin?',
+      endDate: 'When does the event end? Please provide the date.',
+      endTime: 'What time will the event conclude?',
+      expectedAttendees: 'How many people are you expecting to attend?',
       senderEmail: "What's the best email to use for event communications?",
-      city: "In which city will the event take place?",
-      venue: "Do you have a specific venue in mind?",
+      city: 'In which city will the event take place?',
+      venue: 'Do you have a specific venue in mind?',
     };
 
     return genericQuestions[field] || `Could you please provide the ${field}?`;
   }
 
+  private buildFallbackValidation(data: EventCreationData): ValidationResult {
+    const missingFields = this.requiredFields.filter(
+      (field) => !data[field] || data[field] === '',
+    );
+
+    return {
+      isComplete: missingFields.length === 0,
+      missingFields,
+      extractedData: data,
+      nextQuestion: missingFields.length
+        ? this.getGenericQuestion(missingFields[0])
+        : undefined,
+    };
+  }
+
   /**
    * Create the event in the database
    */
-  async createEvent(
-    userId: string,
-    data: EventCreationData,
-  ): Promise<any> {
+  async createEvent(userId: string, data: EventCreationData): Promise<any> {
     this.logger.log(`Creating event for user: ${userId}`);
 
     // Validate all required fields are present
-    if (!data.title || !data.startDate || !data.endDate || !data.expectedAttendees) {
+    if (
+      !data.title ||
+      !data.startDate ||
+      !data.endDate ||
+      !data.expectedAttendees
+    ) {
       throw new Error('Missing required event fields');
     }
 
     try {
       // Parse dates
       const startDate = this.parseDate(data.startDate);
-      const endDate = this.parseDate(data.endDate);
 
       // Create event
       const event = await this.prisma.event.create({

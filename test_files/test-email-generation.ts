@@ -8,9 +8,13 @@ config();
 // Mock ConfigService for testing
 class TestConfigService extends ConfigService {
   get(key: string): string | undefined {
-    if (key === 'OPENAI_API_KEY') {
-      // For testing, we'll use a mock API key or return undefined to simulate missing key
-      return process.env.OPENAI_API_KEY || undefined;
+    if (key === 'GEMINI_API_KEY') {
+      return (
+        process.env.GEMINI_API_KEY ||
+        process.env.AI_API_KEY ||
+        process.env.GOOGLE_API_KEY ||
+        undefined
+      );
     }
     return undefined;
   }
@@ -105,15 +109,15 @@ async function testEmailGeneration() {
     console.error('❌ Error generating emails:', error.message);
     
     if (error.message.includes('API key')) {
-      console.log('\n💡 Note: To test with real OpenAI generation, set your API key:');
-      console.log('   export OPENAI_API_KEY="your-actual-openai-api-key"');
+      console.log('\n💡 Note: To test with real Gemini generation, set your API key:');
+      console.log('   export GEMINI_API_KEY="your-actual-gemini-api-key"');
       console.log('   Then run: npm run test:email-generation');
     }
     
     console.log('\n🔍 Debug info:');
-    console.log('- Check if OpenAI API key is configured');
+    console.log('- Check if Gemini API key is configured');
     console.log('- Verify network connectivity');  
-    console.log('- Ensure OpenAI service is accessible');
+    console.log('- Ensure Gemini service is accessible');
   }
 }
 

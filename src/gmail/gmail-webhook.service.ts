@@ -40,54 +40,7 @@ export class GmailWebhookService {
    * This tells Gmail to send webhooks when new emails arrive
    */
   async enablePushNotifications(userId: string): Promise<void> {
-    try {
-      const gmail = await this.gmailService.getGmailClient(userId);
-      const projectId = this.configService.get<string>(
-        'GOOGLE_CLOUD_PROJECT_ID',
-      );
-
-      if (!projectId) {
-        throw new Error('GOOGLE_CLOUD_PROJECT_ID not configured');
-      }
-
-      const topicName = `projects/${projectId}/topics/${this.topicName}`;
-
-      // Enable push notifications (watch)
-      const response = await gmail.users.watch({
-        userId: 'me',
-        requestBody: {
-          topicName: topicName,
-          labelIds: ['INBOX'], // Watch inbox messages
-          labelFilterAction: 'include',
-        },
-      });
-
-      const { historyId, expiration } = response.data;
-
-      // Save watch state to database
-      // Convert historyId to string in case Gmail returns it as number
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: {
-          gmailHistoryId: String(historyId),
-          gmailWatchExpiration: expiration
-            ? new Date(parseInt(expiration))
-            : null,
-        },
-      });
-
-      this.logger.log(`✅ Push notifications enabled for user ${userId}`);
-      this.logger.log(`   History ID: ${historyId}`);
-      this.logger.log(
-        `   Expires: ${expiration ? new Date(parseInt(expiration)).toISOString() : 'N/A'}`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to enable push notifications for user ${userId}:`,
-        error.message,
-      );
-      throw error;
-    }
+    await this.gmailService.setupWebhooksForUser(userId);
   }
 
   /**
@@ -130,6 +83,12 @@ export class GmailWebhookService {
     try {
       const { emailAddress, historyId } = notification;
 
+      console.log('==========================================');
+      console.log(`📧 WEBHOOK NOTIFICATION HANDLER - ${new Date().toISOString()}`);
+      console.log(`Email Address: ${emailAddress}`);
+      console.log(`History ID: ${historyId}`);
+      console.log('==========================================');
+      
       this.logger.log(`📧 Webhook received for: ${emailAddress}`);
       this.logger.log(`   History ID: ${historyId}`);
 
@@ -139,13 +98,26 @@ export class GmailWebhookService {
       });
 
       if (!user) {
+        console.log(`⚠️  NO USER FOUND for Gmail: ${emailAddress}`);
         this.logger.warn(`No user found for Gmail: ${emailAddress}`);
         return;
       }
 
+      console.log(`✅ User found: ${user.id}`);
+      console.log(`Processing history changes...`);
+
       // Get history changes since last known historyId
       await this.processHistoryChanges(user.id, historyId);
+      
+      console.log('✅ History changes processed successfully');
+      console.log('==========================================');
     } catch (error) {
+      console.log('==========================================');
+      console.log('❌ WEBHOOK NOTIFICATION HANDLER ERROR');
+      console.log(`Error: ${error.message}`);
+      console.log(`Stack: ${error.stack}`);
+      console.log('==========================================');
+      
       this.logger.error('Error handling webhook notification:', error.message);
       throw error;
     }

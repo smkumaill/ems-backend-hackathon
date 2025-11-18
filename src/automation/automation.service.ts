@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import OpenAI from 'openai';
+import { GoogleGenerativeAI, Schema, SchemaType } from '@google/generative-ai';
 import { Email, Prisma, WorkflowCommunicationStage } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -14,7 +14,7 @@ import {
   UpdateCommunicationStageDto,
 } from './dto';
 
-const DEFAULT_LLM_MODEL = 'gpt-4o-mini';
+const DEFAULT_LLM_MODEL = 'gemini-1.5-flash';
 const EMAIL_BODY_MAX_LENGTH = 4000;
 
 interface StageClassificationResult {
@@ -23,22 +23,62 @@ interface StageClassificationResult {
   reasoning?: string;
 }
 
+const STAGE_CLASSIFICATION_SCHEMA: Schema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    stageKey: {
+      type: SchemaType.STRING,
+      description:
+        'The key of the workflow communication stage that best matches the email context',
+    },
+    confidence: {
+      type: SchemaType.NUMBER,
+      description: 'Confidence score between 0 and 1',
+    },
+    reasoning: {
+      type: SchemaType.STRING,
+      description: 'Short explanation for the classification',
+    },
+  },
+  required: ['stageKey'],
+};
+
 @Injectable()
 export class AutomationService {
   private readonly logger = new Logger(AutomationService.name);
-  private readonly openai: OpenAI | null;
+  private readonly geminiClient: GoogleGenerativeAI | null;
+  private readonly geminiModel: string;
 
   constructor(private readonly prisma: PrismaService) {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey =
+      process.env.GEMINI_API_KEY ||
+      process.env.AI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.OPENAI_API_KEY;
     if (!apiKey) {
       this.logger.warn(
-        'OPENAI_API_KEY is not configured; communication automation will not be able to call the LLM',
+        'GEMINI_API_KEY is not configured; communication automation will not be able to call the LLM',
       );
-      this.openai = null;
+      this.geminiClient = null;
+      this.geminiModel = DEFAULT_LLM_MODEL;
       return;
     }
 
-    this.openai = new OpenAI({ apiKey });
+    this.geminiClient = new GoogleGenerativeAI(apiKey);
+    this.geminiModel =
+      process.env.GEMINI_MODEL || process.env.AI_MODEL || DEFAULT_LLM_MODEL;
+  }
+
+  private getGeminiModel() {
+    if (!this.geminiClient) {
+      throw new BadRequestException(
+        'GEMINI_API_KEY is not configured; cannot evaluate communication stage',
+      );
+    }
+
+    return this.geminiClient.getGenerativeModel({
+      model: this.geminiModel,
+    });
   }
 
   async createCommunicationStage(
@@ -409,12 +449,7 @@ export class AutomationService {
     sentAt?: string,
     createdAt?: string,
   ): Promise<StageClassificationResult> {
-    if (!this.openai) {
-      throw new BadRequestException(
-        'OPENAI_API_KEY is not configured; cannot evaluate communication stage',
-      );
-    }
-
+    const model = this.getGeminiModel();
     const stageDetails = stages
       .map((stage, index) => {
         const fields = [
@@ -447,37 +482,33 @@ export class AutomationService {
       .filter(Boolean)
       .join('\n\n');
 
-    const messages = [
-      {
-        role: 'system' as const,
-        content:
-          'You are an assistant that classifies the current communication stage for an event management workflow. Choose the single best matching stage from the provided options and respond with strict JSON.',
-      },
-      {
-        role: 'user' as const,
-        content: [
-          `Workflow Name: ${workflowName}`,
-          `Workflow Category: ${workflowCategory}`,
-          '',
-          'Stage Definitions:',
-          stageDetails,
-          '',
-          'Latest Email Context:',
-          emailDetails,
-          '',
-          'Respond with JSON using the shape {"stageKey": "<key>", "confidence": <0-1 number>, "reasoning": "<short explanation>"}. The stageKey must match one of the provided keys exactly.',
-        ].join('\n'),
-      },
-    ];
+    const systemPrompt =
+      'You are an assistant that classifies the current communication stage for an event management workflow. Choose the single best matching stage from the provided options and respond with strict JSON.';
+    const userPrompt = [
+      `Workflow Name: ${workflowName}`,
+      `Workflow Category: ${workflowCategory}`,
+      '',
+      'Stage Definitions:',
+      stageDetails,
+      '',
+      'Latest Email Context:',
+      emailDetails,
+      '',
+      'Respond with JSON using the shape {"stageKey": "<key>", "confidence": <0-1 number>, "reasoning": "<short explanation>"}. The stageKey must match one of the provided keys exactly.',
+    ].join('\n');
 
-    const completion = await this.openai.chat.completions.create({
-      model: DEFAULT_LLM_MODEL,
-      temperature: 0.1,
-      max_tokens: 300,
-      messages,
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      systemInstruction: { role: 'system', parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 400,
+        responseMimeType: 'application/json',
+        responseSchema: STAGE_CLASSIFICATION_SCHEMA,
+      },
     });
 
-    const content = completion.choices[0]?.message?.content;
+    const content = result.response.text();
 
     if (!content) {
       throw new InternalServerErrorException(

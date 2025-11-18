@@ -129,11 +129,17 @@ export class GmailWebhookController {
   })
   async receiveWebhook(@Body() body: any) {
     try {
+      console.log('==========================================');
+      console.log(`📨 WEBHOOK RECEIVED - ${new Date().toISOString()}`);
+      console.log('Raw body:', JSON.stringify(body, null, 2));
+      console.log('==========================================');
+      
       // Log raw webhook receipt
       this.logger.log('📨 Webhook received from Google Pub/Sub');
 
       // Pub/Sub sends data as base64-encoded JSON
       if (!body.message || !body.message.data) {
+        console.log('⚠️  INVALID WEBHOOK FORMAT - missing message.data');
         this.logger.warn('Invalid webhook format - missing message.data');
         // Return 200 anyway to acknowledge receipt
         return { success: true };
@@ -145,6 +151,7 @@ export class GmailWebhookController {
       );
       const notification = JSON.parse(decodedData);
 
+      console.log('📧 Decoded notification:', JSON.stringify(notification, null, 2));
       this.logger.log(`📧 Notification data: ${JSON.stringify(notification)}`);
 
       // Process the notification
@@ -153,11 +160,20 @@ export class GmailWebhookController {
         historyId: notification.historyId,
       });
 
+      console.log('✅ Webhook processed successfully');
+      console.log('==========================================');
+      
       // Return 200 to acknowledge receipt
       // IMPORTANT: Always return 200, even if processing fails
       // Otherwise Pub/Sub will retry indefinitely
       return { success: true };
     } catch (error) {
+      console.log('==========================================');
+      console.log('❌ WEBHOOK PROCESSING ERROR');
+      console.log('Error:', error.message);
+      console.log('Stack:', error.stack);
+      console.log('==========================================');
+      
       // Log error but still return 200 to Pub/Sub
       this.logger.error('Error processing webhook:', error);
       return { success: false, error: error.message };

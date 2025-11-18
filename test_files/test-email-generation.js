@@ -4,9 +4,13 @@ const { ConfigService } = require('@nestjs/config');
 // Mock ConfigService
 class MockConfigService {
   get(key) {
-    if (key === 'OPENAI_API_KEY') {
-      // You'll need to set this with your actual OpenAI API key
-      return process.env.OPENAI_API_KEY || 'your-openai-api-key-here';
+    if (key === 'GEMINI_API_KEY') {
+      return (
+        process.env.GEMINI_API_KEY ||
+        process.env.AI_API_KEY ||
+        process.env.GOOGLE_API_KEY ||
+        'your-gemini-api-key-here'
+      );
     }
     return null;
   }
@@ -84,9 +88,9 @@ async function testEmailGeneration() {
   } catch (error) {
     console.error('Error generating emails:', error.message);
     
-    if (error.message.includes('OPENAI_API_KEY')) {
-      console.log('\nTo test with real OpenAI generation, set your API key:');
-      console.log('export OPENAI_API_KEY="your-actual-api-key"');
+    if (error.message.includes('API key')) {
+      console.log('\nTo test with real Gemini generation, set your API key:');
+      console.log('export GEMINI_API_KEY="your-actual-api-key"');
     }
   }
 }

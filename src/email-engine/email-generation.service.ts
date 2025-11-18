@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import OpenAI from 'openai';
+import { GoogleGenerativeAI, Schema, SchemaType } from '@google/generative-ai';
 
 export interface GeneratedEmail {
   subject: string;
@@ -45,17 +45,164 @@ export interface EmailGenerationContext {
   senderPhone?: string;
 }
 
+const EMAIL_RESPONSE_SCHEMA: Schema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    subject: {
+      type: SchemaType.STRING,
+      description: 'The email subject line',
+    },
+    body: {
+      type: SchemaType.STRING,
+      description: 'The email body content',
+    },
+    signature: {
+      type: SchemaType.STRING,
+      description: 'The email signature block',
+    },
+    tone: {
+      type: SchemaType.STRING,
+      description:
+        'The tone of the email (professional, friendly, formal, etc.)',
+    },
+    suggestions: {
+      type: SchemaType.ARRAY,
+      description: 'Optional suggestions for improving the email',
+      items: {
+        type: SchemaType.STRING,
+      },
+    },
+  },
+  required: ['subject', 'body', 'signature', 'tone', 'suggestions'],
+};
+
+const EMAIL_TEMPLATE_SCHEMA: Schema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    subjectTemplate: {
+      type: SchemaType.STRING,
+      description: 'Email subject template with placeholders',
+    },
+    bodyTemplate: {
+      type: SchemaType.STRING,
+      description: 'Email body template with placeholders',
+    },
+    signatureTemplate: {
+      type: SchemaType.STRING,
+      description: 'Email signature template with placeholders',
+    },
+    placeholders: {
+      type: SchemaType.ARRAY,
+      description: 'List of placeholders used in the template',
+      items: {
+        type: SchemaType.STRING,
+      },
+    },
+    instructions: {
+      type: SchemaType.ARRAY,
+      description: 'Instructions for using the template',
+      items: {
+        type: SchemaType.STRING,
+      },
+    },
+    tone: {
+      type: SchemaType.STRING,
+      description: 'The recommended tone for this template',
+    },
+  },
+  required: [
+    'subjectTemplate',
+    'bodyTemplate',
+    'signatureTemplate',
+    'placeholders',
+    'instructions',
+    'tone',
+  ],
+};
+
+const PERSONALIZED_EMAIL_SCHEMA: Schema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    subject: {
+      type: SchemaType.STRING,
+      description: 'The personalized email subject',
+    },
+    body: {
+      type: SchemaType.STRING,
+      description: 'The personalized email body (no signature)',
+    },
+    signature: {
+      type: SchemaType.STRING,
+      description:
+        'Personalized signature block based on sender info (optional)',
+    },
+  },
+  required: ['subject', 'body'],
+};
+
 @Injectable()
 export class EmailGenerationService {
   private readonly logger = new Logger(EmailGenerationService.name);
-  private openai: OpenAI;
+  private readonly geminiClient: GoogleGenerativeAI | null;
+  private readonly modelName: string;
 
   constructor(private configService: ConfigService) {
-    const apiKey = this.configService.get<string>('OPENAI_API_KEY');
+    const apiKey =
+      this.configService.get<string>('GEMINI_API_KEY') ||
+      this.configService.get<string>('AI_API_KEY') ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.OPENAI_API_KEY;
+
     if (!apiKey) {
-      this.logger.warn('OPENAI_API_KEY not found in environment variables');
+      this.logger.warn('GEMINI_API_KEY not found in environment variables');
+      this.geminiClient = null;
+    } else {
+      this.geminiClient = new GoogleGenerativeAI(apiKey);
     }
-    this.openai = new OpenAI({ apiKey });
+
+    this.modelName =
+      this.configService.get<string>('GEMINI_MODEL') ||
+      this.configService.get<string>('AI_MODEL') ||
+      'gemini-1.5-flash';
+  }
+
+  private getModel() {
+    if (!this.geminiClient) {
+      throw new Error('GEMINI_API_KEY is not configured');
+    }
+
+    return this.geminiClient.getGenerativeModel({
+      model: this.modelName,
+    });
+  }
+
+  private async generateStructuredOutput<T>(
+    systemPrompt: string,
+    userPrompt: string,
+    schema: Schema,
+    generationOverrides?: {
+      temperature?: number;
+      maxOutputTokens?: number;
+    },
+  ): Promise<T> {
+    const model = this.getModel();
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      systemInstruction: { role: 'system', parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        temperature: generationOverrides?.temperature ?? 1,
+        maxOutputTokens: generationOverrides?.maxOutputTokens ?? 2048,
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+      },
+    });
+
+    const content = result.response.text();
+    if (!content) {
+      throw new Error('No content returned from Gemini');
+    }
+
+    return JSON.parse(content) as T;
   }
 
   // Heuristic: strip common sign-offs if the model accidentally included a signature in the body
@@ -210,59 +357,12 @@ FORMATTING REQUIREMENTS (CRITICAL):
     userPrompt: string,
   ): Promise<GeneratedEmail> {
     try {
-      const completion = await this.openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'email_response',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                subject: {
-                  type: 'string',
-                  description: 'The email subject line',
-                },
-                body: {
-                  type: 'string',
-                  description: 'The email body content',
-                },
-                signature: {
-                  type: 'string',
-                  description: 'The email signature block',
-                },
-                tone: {
-                  type: 'string',
-                  description:
-                    'The tone of the email (professional, friendly, formal, etc.)',
-                },
-                suggestions: {
-                  type: 'array',
-                  description: 'Optional suggestions for improving the email',
-                  items: {
-                    type: 'string',
-                  },
-                },
-              },
-              required: ['subject', 'body', 'signature', 'tone', 'suggestions'],
-              additionalProperties: false,
-            },
-          },
-        },
-        temperature: 1,
-      });
-
-      const content = completion.choices[0].message.content;
-      if (!content) {
-        throw new Error('No content returned from OpenAI');
-      }
-
-      const parsedContent = JSON.parse(content);
+      const parsedContent = await this.generateStructuredOutput<GeneratedEmail>(
+        systemPrompt,
+        userPrompt,
+        EMAIL_RESPONSE_SCHEMA,
+        { temperature: 1, maxOutputTokens: 1800 },
+      );
 
       // Safety net: ensure no signature leaks into the body
       const bodySanitized = this.extractSignatureFromBody(
@@ -275,10 +375,12 @@ FORMATTING REQUIREMENTS (CRITICAL):
 
       this.logger.debug(`Generated email: ${parsedContent.subject}`);
 
-      return parsedContent as GeneratedEmail;
+      return parsedContent;
     } catch (error) {
       this.logger.error('Error generating email:', error);
-      throw new Error(`Failed to generate email: ${error.message}`);
+      const message =
+        error instanceof Error ? error.message : 'Unknown Gemini error';
+      throw new Error(`Failed to generate email: ${message}`);
     }
   }
 
@@ -357,73 +459,13 @@ IMPORTANT:
     userPrompt: string,
   ): Promise<EmailTemplate> {
     try {
-      this.logger.debug('Sending request to OpenAI for template generation...');
-      const completion = await this.openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'email_template_response',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                subjectTemplate: {
-                  type: 'string',
-                  description: 'Email subject template with placeholders',
-                },
-                bodyTemplate: {
-                  type: 'string',
-                  description: 'Email body template with placeholders',
-                },
-                signatureTemplate: {
-                  type: 'string',
-                  description: 'Email signature template with placeholders',
-                },
-                placeholders: {
-                  type: 'array',
-                  description: 'List of placeholders used in the template',
-                  items: {
-                    type: 'string',
-                  },
-                },
-                instructions: {
-                  type: 'array',
-                  description: 'Instructions for using the template',
-                  items: {
-                    type: 'string',
-                  },
-                },
-                tone: {
-                  type: 'string',
-                  description: 'The recommended tone for this template',
-                },
-              },
-              required: [
-                'subjectTemplate',
-                'bodyTemplate',
-                'signatureTemplate',
-                'placeholders',
-                'instructions',
-                'tone',
-              ],
-              additionalProperties: false,
-            },
-          },
-        },
-        temperature: 1,
-      });
-
-      const content = completion.choices[0].message.content;
-      if (!content) {
-        throw new Error('No content returned from OpenAI');
-      }
-
-      const parsedContent = JSON.parse(content);
+      this.logger.debug('Sending request to Gemini for template generation...');
+      const parsedContent = await this.generateStructuredOutput<EmailTemplate>(
+        systemPrompt,
+        userPrompt,
+        EMAIL_TEMPLATE_SCHEMA,
+        { temperature: 1, maxOutputTokens: 2200 },
+      );
 
       // Safety net for templates: keep signatures out of bodyTemplate
       const bodySanitized = this.extractSignatureFromBody(
@@ -438,10 +480,12 @@ IMPORTANT:
 
       this.logger.debug(`Generated template: ${parsedContent.subjectTemplate}`);
 
-      return parsedContent as EmailTemplate;
+      return parsedContent;
     } catch (error) {
       this.logger.error('Error generating template:', error);
-      throw new Error(`Failed to generate template: ${error.message}`);
+      const message =
+        error instanceof Error ? error.message : 'Unknown Gemini error';
+      throw new Error(`Failed to generate template: ${message}`);
     }
   }
 
@@ -846,47 +890,14 @@ Details:\n\n`;
     userPrompt: string,
   ): Promise<{ subject: string; body: string; signature?: string }> {
     try {
-      const completion = await this.openai.chat.completions.create({
-        model: 'gpt-5-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'personalized_email',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                subject: {
-                  type: 'string',
-                  description: 'The personalized email subject',
-                },
-                body: {
-                  type: 'string',
-                  description: 'The personalized email body (no signature)',
-                },
-                signature: {
-                  type: 'string',
-                  description:
-                    'Personalized signature block based on sender info (optional)',
-                },
-              },
-              required: ['subject', 'body'],
-              additionalProperties: false,
-            },
-          },
-        },
+      const parsed = await this.generateStructuredOutput<{
+        subject: string;
+        body: string;
+        signature?: string;
+      }>(systemPrompt, userPrompt, PERSONALIZED_EMAIL_SCHEMA, {
+        temperature: 0.9,
+        maxOutputTokens: 1000,
       });
-
-      const content = completion.choices[0]?.message?.content;
-      if (!content) {
-        throw new Error('No content received from OpenAI');
-      }
-
-      const parsed = JSON.parse(content);
       // Safety net: no signature in body
       const bodySanitized = this.extractSignatureFromBody(parsed.body || '');
       if (bodySanitized.signature && !parsed.signature) {

@@ -55,7 +55,7 @@ export class ContactsService {
       take,
       where: {
         ...(where ?? {}),
-        userId,
+        // Removed userId filter to return all contacts
       },
       orderBy,
       include: {
@@ -102,7 +102,7 @@ export class ContactsService {
     const { skip, take, orderBy, taskId } = params || {};
 
     const contacts = await this.prisma.contact.findMany({
-      where: { category, userId },
+      where: { category },
       skip,
       take,
       orderBy,
@@ -122,7 +122,7 @@ export class ContactsService {
     const { skip, take, orderBy, taskId } = params || {};
 
     const contacts = await this.prisma.contact.findMany({
-      where: { contactType, userId },
+      where: { contactType },
       skip,
       take,
       orderBy,
@@ -137,7 +137,6 @@ export class ContactsService {
   async search(userId: string, query: string, taskId?: string) {
     const contacts = await this.prisma.contact.findMany({
       where: {
-        userId,
         OR: [
           { name: { contains: query, mode: 'insensitive' } },
           { email: { contains: query, mode: 'insensitive' } },
@@ -186,7 +185,6 @@ export class ContactsService {
   ) {
     const contacts = await this.prisma.contact.findMany({
       where: {
-        userId,
         stars: { gte: minStars },
       },
       orderBy: [{ stars: 'desc' }, { reviews: 'desc' }],
@@ -202,7 +200,7 @@ export class ContactsService {
   async getCategories(userId: string) {
     const categories = await this.prisma.contact.groupBy({
       by: ['category'],
-      where: { userId },
+      where: {},
       _count: true,
       orderBy: {
         _count: {
@@ -235,7 +233,7 @@ export class ContactsService {
     filters: MatchPreviewFiltersDto,
   ): Prisma.ContactWhereInput {
     const where: Prisma.ContactWhereInput = {
-      userId,
+      // Removed userId filter to return all contacts
     };
 
     if (filters.contactType) {
